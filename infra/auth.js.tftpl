@@ -1,0 +1,10 @@
+const crypto=require('node:crypto');
+exports.handler=async event=>{
+  const request=event.Records[0].cf.request;
+  const match=/^Basic ([A-Za-z0-9+/]+=*)$/i.exec(request.headers.authorization?.[0]?.value||'');
+  if(match && crypto.timingSafeEqual(crypto.createHash('sha256').update(Buffer.from(match[1],'base64')).digest(),Buffer.from('${auth_sha256}','hex'))){
+    delete request.headers.authorization;
+    return request;
+  }
+  return {status:'401',headers:{'www-authenticate':[{key:'WWW-Authenticate',value:'Basic realm="Reader", charset="UTF-8"'}],'cache-control':[{key:'Cache-Control',value:'no-store'}]}};
+};
