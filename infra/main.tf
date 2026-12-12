@@ -1,33 +1,7 @@
-terraform {
-  required_version = ">= 1.5"
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 6.0"
-    }
-    archive = {
-      source  = "hashicorp/archive"
-      version = "~> 2.7"
-    }
-  }
-}
-
-provider "aws" {
-  region = "us-east-1" # Lambda@Edge requires this region.
-}
-
-variable "auth_sha256" {
-  type        = string
-  sensitive   = true
-  description = "SHA-256 hex digest of username:password"
-  validation {
-    condition     = can(regex("^[a-f0-9]{64}$", var.auth_sha256))
-    error_message = "Supply a lowercase SHA-256 digest."
-  }
-}
+data "aws_region" "current" {}
 
 resource "aws_s3_bucket" "site" {
-  bucket_prefix = "personal-feed-reader-"
+  bucket_prefix = "${var.name_prefix}-"
 }
 
 resource "aws_s3_bucket_public_access_block" "site" {
@@ -65,17 +39,24 @@ data "archive_file" "auth" {
   type                    = "zip"
   source_content          = templatefile("${path.module}/auth.js.tftpl", { auth_sha256 = var.auth_sha256 })
   source_content_filename = "index.js"
-  output_path             = "${path.module}/auth.zip"
+  output_path             = "${var.archive_output_directory}/${var.name_prefix}-auth.zip"
 }
 
 resource "aws_lambda_function" "auth" {
-  function_name    = "personal-feed-reader-auth"
+  function_name    = "${var.name_prefix}-auth"
   role             = aws_iam_role.edge.arn
   runtime          = "nodejs22.x"
   handler          = "index.handler"
   filename         = data.archive_file.auth.output_path
   source_code_hash = data.archive_file.auth.output_base64sha256
   publish          = true
+
+  lifecycle {
+    precondition {
+      condition     = data.aws_region.current.region == "us-east-1"
+      error_message = "Pass an AWS provider configured for us-east-1 to this module."
+    }
+  }
 }
 
 resource "aws_cloudfront_distribution" "site" {
@@ -161,7 +142,7 @@ resource "aws_s3_bucket_policy" "site" {
 }
 
 locals {
-  dist = "${path.module}/../dist"
+  dist = var.site_directory
   mime = {
     js          = "application/javascript", css = "text/css", html = "text/html",
     png         = "image/png", xml = "application/xml", json = "application/json",
@@ -183,11 +164,7 @@ resource "terraform_data" "build" {
   lifecycle {
     precondition {
       condition     = fileexists("${local.dist}/index.html") && fileexists("${local.dist}/sw.js")
-      error_message = "Run npm ci and npm run build before Terraform."
+      error_message = "site_directory must contain index.html and sw.js from npm run build."
     }
   }
-}
-
-output "url" {
-  value = "https://${aws_cloudfront_distribution.site.domain_name}"
 }
