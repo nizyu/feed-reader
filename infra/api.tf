@@ -1,7 +1,14 @@
 data "archive_file" "api" {
   type        = "zip"
-  source_dir  = "${path.module}/../api-dist"
-  output_path = "${path.module}/api.zip"
+  source_dir  = var.api_directory
+  output_path = "${var.archive_output_directory}/${var.name_prefix}-api.zip"
+
+  lifecycle {
+    precondition {
+      condition     = alltrue([for file in ["server.mjs", "feeds.json", "run.sh"] : fileexists("${var.api_directory}/${file}")])
+      error_message = "api_directory must contain server.mjs, feeds.json, and run.sh from npm run build."
+    }
+  }
 }
 
 resource "aws_iam_role" "api" {
@@ -20,7 +27,7 @@ resource "aws_iam_role_policy_attachment" "api_logs" {
 }
 
 resource "aws_lambda_function" "api" {
-  function_name    = "personal-feed-reader-api"
+  function_name    = "${var.name_prefix}-api"
   role             = aws_iam_role.api.arn
   runtime          = "nodejs22.x"
   handler          = "run.sh"

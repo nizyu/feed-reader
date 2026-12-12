@@ -4,6 +4,4 @@ cdk.out/
 .terraform/
 *.tfstate*
 *.tfvars
-infra/auth.zip
 api-dist/
-infra/api.zip
