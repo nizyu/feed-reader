@@ -2,7 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {openDB} from 'idb';
 
-type Feed={name:string,url:string};
+type Feed={id?:string,name:string,url:string};
 type Item={title:string,link:string,date:number};
 type Section=Feed & {items:Item[],error?:string};
 const db=openDB('personal-feed-reader',1,{upgrade(db){db.createObjectStore('library')}});
@@ -34,9 +34,9 @@ function App(){
       if(!Array.isArray(feeds)||!feeds.every(f=>typeof f?.url==='string'&&typeof f.name==='string')) throw Error();
       const result=await Promise.all(feeds.map(async f=>{
         try{
-          const res=await fetch(f.url,{signal:AbortSignal.timeout(12000)});
+          const res=await fetch(f.id ? `/api/feeds/${encodeURIComponent(f.id)}` : f.url,{signal:AbortSignal.timeout(12000)});
           if(!res.ok) throw Error();
-          return {...f,items:parse(await res.text(),res.url)};
+          return {...f,items:parse(await res.text(),res.headers.get("Content-Location") || res.url)};
         }catch{return {...f,items:saved.find(s=>s.url===f.url)?.items||[],error:'取得できませんでした'}}
       }));
       setSections(result);

@@ -14,3 +14,10 @@ export TF_VAR_auth_sha256="$(printf '%s' "$reader_credentials" | sha256sum | cut
 unset reader_credentials
 ```
 Terraform state と生成された auth.zip は非公開で保管してください。デプロイ後のURLは terraform output -raw url で取得できます。設定やアプリの更新も、再ビルド後にTerraformで反映します。CloudFrontの認証は端末内に保存した記事には適用されません。
+
+## フィード取得API
+外部フィードに一意の `id`（例 `zenn`）を設定すると、Reactは同一オリジンの `GET /api/feeds/zenn` からXMLを読みます。idなしの既存設定と相対URLは従来どおり直接取得します。任意URLを渡すAPIは公開していません。
+
+`npm run dev` でUIとReact Routerのサーバー側loaderが同時に起動します。別端末から `curl -i http://localhost:5173/api/feeds/zenn` で検証できます。`npm run build && npm run preview` でも同じAPIが使えます。Lambda用成果物単体は `(cd api-dist && ./run.sh)` で起動し、ポート8080で確認できます。
+
+本番ではCloudFrontの /api/* がBasic認証後にOAC署名付きでLambda Function URLへ接続し、Lambda Web AdapterがHTTPサーバーへ転送します。購読設定はビルド時にLambdaにも同梱されるため、変更時には再ビルドとTerraform適用が必要です。AI生成権限は付与しません。
