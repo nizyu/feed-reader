@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {openDB} from 'idb';
 
@@ -21,8 +21,15 @@ function parse(xml:string,base:string):Item[]{
     }catch{return []}
   });
 }
+function articleHash(url = '') {
+  return '#articles' + (url ? '/' + encodeURIComponent(url) : '');
+}
+
 function App(){
-  const [sections,setSections]=useState<Section[]>([]),[busy,setBusy]=useState(true),[notice,setNotice]=useState(''),[source,select]=useState('');
+  const [sections,setSections]=useState<Section[]>([]),[busy,setBusy]=useState(true),[notice,setNotice]=useState('');
+  const [view, setView] = useState(() => window.location.hash);
+  const articleHeading = useRef<HTMLHeadingElement>(null);
+  const feedHeading = useRef<HTMLHeadingElement>(null);
   async function refresh(){
     setBusy(true);setNotice('');
     let saved:Section[]=[];
@@ -40,14 +47,77 @@ function App(){
         }catch{return {...f,items:saved.find(s=>s.url===f.url)?.items||[],error:'取得できませんでした'}}
       }));
       setSections(result);
-      if(!result.some(s=>s.url===source)) select('');
       try{await (await db).put('library',result,'sections')}catch{setNotice('この端末に一覧を保存できませんでした。')}
     }catch{setNotice('購読設定を取得できませんでした。保存済みの記事があれば表示します。')}
     finally{setBusy(false)}
   }
   useEffect(()=>{void refresh()},[]);
-  const items=sections.filter(s=>!source||s.url===source).flatMap(s=>s.items.map(i=>({...i,source:s.name}))).sort((a,b)=>b.date-a.date);
-  return <main><header><h1>読む棚</h1><button disabled={busy} onClick={refresh}>{busy?'更新中…':'更新'}</button></header><nav><label>購読先　<select value={source} onChange={e=>select(e.target.value)}><option value="">すべて</option>{sections.map(s=><option key={s.url} value={s.url}>{s.name}</option>)}</select></label><small>{items.length} 件</small></nav><div role="status">{notice}{sections.filter(s=>s.error).map(s=><div key={s.url}>{s.name}：{s.error}</div>)}</div>{items.map((i,n)=><article key={n}><small>{i.source}　{i.date?new Date(i.date).toLocaleDateString('ja-JP'):''}</small><a href={i.link} target="_blank" rel="noreferrer">{i.title}</a></article>)}{!busy&&!items.length&&<p>表示する記事がありません。</p>}</main>
+  useEffect(() => {
+    function navigate() {
+      setView(window.location.hash);
+      if (!window.matchMedia('(max-width: 640px)').matches) return;
+      requestAnimationFrame(() => {
+        const heading = window.location.hash.startsWith('#articles')
+          ? articleHeading.current
+          : feedHeading.current;
+        heading?.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+      });
+    }
+    window.addEventListener('hashchange', navigate);
+    return () => window.removeEventListener('hashchange', navigate);
+  }, []);
+
+  const activeFeed = sections.find(feed => articleHash(feed.url) === view);
+  const visibleFeeds = activeFeed ? [activeFeed] : sections;
+  const showingArticles = view === articleHash() || view.startsWith('#articles/');
+  const items = visibleFeeds
+    .flatMap(feed => feed.items.map(item => ({ ...item, source: feed.name })))
+    .sort((a, b) => b.date - a.date);
+
+  return (
+    <main>
+      <header className="page-header">
+        <h1>読む棚</h1>
+        <button disabled={busy} onClick={refresh}>{busy ? '更新中…' : '更新'}</button>
+      </header>
+      <div className="reader" data-view={showingArticles ? 'articles' : 'feeds'}>
+        <nav className="feed-pane" aria-labelledby="feeds-heading">
+          <h2 id="feeds-heading" ref={feedHeading} tabIndex={-1}>購読先</h2>
+          <ul className="feed-list">
+            <li><a href={articleHash()} aria-current={!activeFeed ? 'page' : undefined}>すべての記事</a></li>
+            {sections.map(feed => (
+              <li key={feed.url}>
+                <a href={articleHash(feed.url)} aria-current={activeFeed === feed ? 'page' : undefined}>
+                  {feed.name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="feed-status" role="status">
+          {notice}
+          {sections.filter(feed => feed.error).map(feed => (
+            <div key={feed.url}>{feed.name}：{feed.error}</div>
+          ))}
+        </div>
+        <section className="articles-pane" aria-labelledby="articles-heading">
+          <a className="back-to-feeds" href="#">‹ 購読先に戻る</a>
+          <div className="articles-header">
+            <h2 id="articles-heading" ref={articleHeading} tabIndex={-1}>{activeFeed?.name ?? 'すべての記事'}</h2>
+            <small>{items.length} 件</small>
+          </div>
+          {items.map((item, index) => (
+            <article key={index}>
+              <small>{item.source}　{item.date ? new Date(item.date).toLocaleDateString('ja-JP') : ''}</small>
+              <a href={item.link} target="_blank" rel="noreferrer">{item.title}</a>
+            </article>
+          ))}
+          {!busy && !items.length && <p>表示する記事がありません。</p>}
+        </section>
+      </div>
+    </main>
+  );
 }
 createRoot(document.getElementById('root')!).render(<App/>);
 if(location.protocol==='https:'||location.hostname==='localhost') window.addEventListener('load',()=>{if('serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js').catch(()=>{})});
