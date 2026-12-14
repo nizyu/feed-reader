@@ -1,14 +1,35 @@
 # 読む棚
-React + TypeScript の個人用 RSS / Atom リーダー。購読先は public/feeds.json の name と url で指定します。外部フィードはブラウザからのCORSアクセスを許可している必要があります。同一オリジンの相対URLも指定できます。サンプル購読先は削除できます。
+
+React + TypeScriptの個人用RSS / Atomリーダーです。通常フィードは1時間ごとに収集し、AIダイジェストは12時間ごとに生成します。リーダーはCloudFront経由で生成済みのファイルを読みます。
 
 ## ローカル起動
-Node.js 24 で npm ci、その後 npm run dev。PWA は npm run build と npm run preview で確認できます。オンラインで初回の読み込みとService Workerのインストールが完了すると、端末に保存した一覧をオフラインでも開けます。
+
+Node.js 24で以下を実行します。購読先を変更する場合は `feeds.example.json` を `.reader/feeds.json` にコピーして編集します。公開配信で使う購読先には、公開してよい記事と原文リンクを含むフィードを指定してください。
+
+```sh
+npm ci
+npm run feeds:refresh
+npm run dev
+```
+
+収集に成功したフィードの一覧を `.reader/cache/feeds/` に保存します。取得に失敗したフィードは前回のファイルで表示します。画面の「更新」で生成済みファイルを読み直せます。 `npm run build && npm run preview` でPWAも確認できます。オンラインで初回読み込みとService Workerのインストールを済ませると、端末に保存済みの記事一覧をオフラインでも開けます。
+
+### AIダイジェストの確認
+
+```sh
+mkdir -p .reader
+cp recommendations.example.json .reader/recommendations.json
+npm run feeds:refresh
+npm run recommend
+```
+
+各設定項目とモデルIDは `reader.example.yaml` のコメントを参照してください。 `AWS_PROFILE` などでモデルを呼び出せる認証情報を指定します。 `npm run dev:recommend` は購読先を収集し、ダイジェストを生成してから開発サーバーを起動します。
+
+選定は保存済みの直近24時間分の記事と好みを使います。公開する記事の説明は、選定した記事のタイトルと概要から別のリクエストで作成します。公開ファイルには購読元のURLや好みの設定を入れず、記事タイトル、公開日時、原文リンク、生成した記事の説明を載せます。 `.reader/` はGitと公開用の `dist/` の対象外です。
 
 ## AWSへのデプロイ
 
-デプロイ用リポジトリで、AWSプロバイダー、Terraformのstateとバックエンド、認証情報を管理します。このリポジトリの `infra` が呼び出し用モジュールです。アプリをデプロイ用リポジトリの `artifacts/feed-reader` にチェックアウトし、モジュールと同じコミットで `npm ci && npm run build` を実行します。購読先を変更するときはビルド前に `public/feeds.json` を更新します。
-
-デプロイ用リポジトリのルートに次のように記述します。`<commit-sha>` はビルドに使うコミットSHAに置き換えてください。非公開リポジトリを参照する場合は、CIのGit認証からそのリポジトリを読み取れるようにします。
+別リポジトリでAWSプロバイダー、認証情報、Terraform stateを管理します。アプリをデプロイ用リポジトリの `artifacts/feed-reader/` にチェックアウトし、モジュールと同じコミットで `npm ci && npm run build` を実行します。購読先とAIの好みは `reader.example.yaml` をデプロイ用リポジトリにコピーした `reader.yaml` で管理します。AIダイジェストを有効にするときは `npm run build:recommend` も実行します。
 
 ```hcl
 provider "aws" {
@@ -16,9 +37,8 @@ provider "aws" {
   region = "us-east-1"
 }
 
-variable "reader_auth_sha256" {
-  type      = string
-  sensitive = true
+locals {
+  reader = yamldecode(file("${path.module}/reader.yaml"))
 }
 
 module "feed_reader" {
@@ -26,58 +46,34 @@ module "feed_reader" {
   providers = { aws = aws.edge }
 
   site_directory           = "${path.root}/artifacts/feed-reader/dist"
-  api_directory            = "${path.root}/artifacts/feed-reader/api-dist"
+  feed_collector_directory = "${path.root}/artifacts/feed-reader/.reader/feed-deploy"
   archive_output_directory = "${path.root}/.terraform/feed-reader"
-  auth_sha256              = var.reader_auth_sha256
+  feeds                    = local.reader.feeds
+  recommendations          = try(local.reader.recommendations, null)
+
+  # AIダイジェストを有効にする場合に指定します。
+  # recommendations_directory = "${path.root}/artifacts/feed-reader/.reader/deploy"
+
+  # 認証などのviewer-request処理が必要なら呼び出し元でLambda@Edgeを用意します。
+  # viewer_request_lambda_arn = aws_lambda_function.viewer_auth.qualified_arn
+
+  # 独自ドメインを使う場合は両方を指定します。
+  # cloudfront_aliases  = ["reader.example.com"]
+  # acm_certificate_arn = aws_acm_certificate_validation.reader.certificate_arn
 }
-
-output "feed_reader_url" {
-  value = module.feed_reader.url
-}
 ```
 
-`terraform init` の後、ZIP出力先に指定したディレクトリを作成します（例 `mkdir -p .terraform/feed-reader`）。Basic認証には長いランダムなパスワードを使い、Bashでは次のように認証ダイジェストを渡せます。
+`<commit-sha>` をビルドしたコミットに置き換えます。 `terraform init` の後にZIP出力先を作成し、planとapplyを実行します。別ジョブで適用する場合は同じビルド成果物とZIPを渡してください。購読先・モデル・好みを変更した場合は、YAMLを編集してTerraformを適用します。LambdaのコードZIPは設定を含まないため、設定変更だけなら再ビルドは不要です。元のフィードURLと好みはS3の `private/config/` だけに配置し、公開する購読一覧には表示名と生成済みファイルのパスだけを含めます。YAML・Terraformのstateと保存したplanには設定値が含まれ得るため、非公開で保管してください。
 
-```bash
-read -rsp 'username:password > ' reader_credentials
-export TF_VAR_reader_auth_sha256="$(printf '%s' "$reader_credentials" | sha256sum | cut -d' ' -f1)"
-unset reader_credentials
-```
+### 更新時刻と権限
 
-デプロイ用リポジトリで `terraform plan` と `terraform apply` を実行します。別のCIジョブで適用する場合は、plan時と同じビルド成果物とZIPを引き渡してください。URLは `terraform output -raw feed_reader_url` で取得できます。Terraform stateと生成された認証用ZIPは非公開で保管してください。同じAWSアカウントに複数デプロイする場合は、モジュールの `name_prefix` とZIP出力先をデプロイごとに指定します。
+- 通常フィードは毎時00分に収集します。初回のスケジュールを待たずに表示したい場合は、フィード収集Lambdaをテスト実行できます。購読先を削除すると、次の収集ジョブが対応する公開RSSを削除します。有効な購読先の取得が失敗した場合は前回分を保持します。
+- AIダイジェストは日本時間の **07:05 / 19:05** に実行し、成功時に `/summaries/daily.xml` を差し替えます。最初に収集Lambdaを実行してから生成Lambdaをテスト実行できます。
+- 収集Lambdaは公開RSSと非公開の集約ファイルに書き込みます。生成Lambdaは集約ファイルを読み、選択したBedrockモデルを呼び出し、ダイジェスト1件を書き込みます。CloudFrontのOACは非公開S3を読み取りますが、 `private/` 以下への読み取りはバケットポリシーで拒否します。
+- クロスリージョン推論を使う場合はTerraformの実行ロールに `bedrock:GetInferenceProfile` が必要です。AWS Marketplace経由のモデルを使う場合は、初回利用の手続きをAWSアカウント側で済ませます。[Bedrockのモデルアクセス](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)
 
-構築済みの環境を移行する場合は、既存のstateを引き継ぎ、各リソースを `moved` ブロックでルートから `module.feed_reader` 配下へ移してください。たとえば `aws_s3_bucket.site` は `module.feed_reader.aws_s3_bucket.site` に移します。`terraform state list` でほかの移行対象を確認し、適用前にplanで意図しない再作成がないことを確認します。モジュールの既定の `name_prefix` は旧構成と同じです。
+### CloudFrontと既存環境の移行
 
-## フィード取得API
-外部フィードに一意の `id`（例 `zenn`）を設定すると、Reactは同一オリジンの `GET /api/feeds/zenn` からXMLを読みます。idなしの既存設定と相対URLは従来どおり直接取得します。任意URLを渡すAPIは公開していません。
+`viewer_request_lambda_arn` の既定値は未指定で、CloudFrontの配信物は公開されます。認証を継続する環境では、同一アカウントの `us-east-1` にあるLambda@Edgeの**発行済みバージョンARN**を渡してください。ACM証明書も `us-east-1` で発行済みのものを渡し、呼び出し側で `cloudfront_domain_name` と `cloudfront_hosted_zone_id` を使ってDNSレコードを管理できます。
 
-`npm run dev` でUIとReact Routerのサーバー側loaderが同時に起動します。別端末から `curl -i http://localhost:5173/api/feeds/zenn` で検証できます。`npm run build && npm run preview` でも同じAPIが使えます。Lambda用成果物単体は `(cd api-dist && ./run.sh)` で起動し、ポート8080で確認できます。
-
-本番ではCloudFrontの /api/* がBasic認証後にOAC署名付きでLambda Function URLへ接続し、Lambda Web AdapterがHTTPサーバーへ転送します。購読設定はビルド時にLambdaにも同梱されるため、変更時には再ビルドとTerraform適用が必要です。AI生成権限は付与しません。
-
-## 今日のおすすめをローカルで試す
-
-```sh
-mkdir -p .reader
-cp recommendations.example.toml .reader/recommendations.toml
-```
-
-`.reader/recommendations.toml` の `preferencePrompt` に重視したい技術や話題を複数行で記入します。各項目の意味と `modelId` に指定できる値は、設定サンプル内のコメントを参照してください。以前のJSON設定を使っていた場合は、値をTOMLに移してください。
-
-対象モデルを呼び出せるAWS認証情報（例 `AWS_PROFILE`）を設定し、`npm run recommend` を実行すると、公開日時が直近24時間以内の記事から最大3件を選び、`.reader/daily.xml` に書き出します。Viteの開発サーバーを起動すると、生成済みファイルがあるときに「今日のおすすめ」が購読先に追加されます。サーバーを起動したまま再生成した場合は、リーダーの「更新」で読み直せます。
-
-`npm run dev:recommend` はRSS生成に成功してから開発サーバーを起動します。通常の `npm run dev` は既存の結果で起動でき、画面の表示や更新に伴うBedrock呼び出しはありません。生成に失敗した場合は前回の結果を保持します。`.reader/` はGitと本番ビルドの対象外です。
-
-## AWSで今日のおすすめを配信する
-
-ローカルで使った `.reader/recommendations.toml` を用意し、通常の `npm run build` に加えて `npm run build:recommend` を実行します。デプロイ用リポジトリのモジュール呼び出しに次の引数を追加すると、毎朝7時（日本時間）に生成用Lambdaが起動します。
-
-```hcl
-recommendations_directory = "${path.root}/artifacts/feed-reader/.reader/deploy"
-```
-
-通常のサイトと同じCloudFront経由で `/summaries/daily.xml` を配信し、購読先に「今日のおすすめ」を追加します。初回起動を待たずに試す場合は、AWS Lambdaコンソールから生成用関数をテスト実行できます。生成に失敗した場合は前回のRSSが残ります。モデルや好みを変更した後は、生成用成果物を作り直してTerraformを適用します。好みのプロンプトを含む成果物とZIPは非公開で保管してください。
-
-生成用ロールには、設定モデルの `bedrock:InvokeModel`、サマリ1ファイルへの `s3:PutObject`、専用ロググループへのログ出力を付与します。クロスリージョン推論では、Terraformの実行ロールに `bedrock:GetInferenceProfile` が必要です。生成用ロールは、取得した推論プロファイルと、そのプロファイル経由で使われる送信元・送信先のモデルだけを呼び出せます。組織のSCPを使っている場合は、推論プロファイルに含まれる送信先での実行も許可してください。
-
-AWS Marketplace経由のモデルを初めて使う場合は、モデルの利用開始に必要な手続きをアカウント側で済ませます。生成Lambdaには購読管理の権限を付与しません。詳しくは [Bedrockのモデルアクセス](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html) を参照してください。
+既存環境のモジュール入力から `api_directory` と `auth_sha256` を外し、 `feed_collector_directory` と `feeds` を指定します。既存の内蔵認証Lambdaを引き継ぐ場合は、関数と実行ロールを呼び出し元の管理に移してから、バージョンARNを渡してください。破棄する場合は、CloudFrontからの関連付け解除後にLambda@Edgeのレプリカ削除を待ってからTerraformを再適用する必要がある場合があります。planで配信・認証の変更を確認してから適用してください。

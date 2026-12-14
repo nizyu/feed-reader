@@ -1,7 +1,11 @@
 locals {
-  recommendations_enabled = var.recommendations_directory != null
-  recommendations_key     = "summaries/daily.xml"
-  recommendations_model   = local.recommendations_enabled ? jsondecode(file("${var.recommendations_directory}/model.json")) : null
+  recommendations_enabled    = nonsensitive(var.recommendations != null)
+  recommendations_key        = "summaries/daily.xml"
+  recommendations_config_key = "private/config/recommendations.json"
+  recommendations_model = local.recommendations_enabled ? nonsensitive({
+    modelId = var.recommendations.modelId
+    region  = var.recommendations.region
+  }) : null
   recommendations_profile = local.recommendations_enabled ? startswith(local.recommendations_model.modelId, "us.") : false
   recommendations_name    = "${var.name_prefix}-daily"
 
@@ -20,18 +24,23 @@ data "aws_bedrock_inference_profile" "recommendations" {
 data "archive_file" "recommendations" {
   count       = local.recommendations_enabled ? 1 : 0
   type        = "zip"
-  source_dir  = var.recommendations_directory
+  source_file = var.recommendations_directory == null ? null : "${var.recommendations_directory}/handler.mjs"
   output_path = "${var.archive_output_directory}/${local.recommendations_name}.zip"
 
   lifecycle {
     precondition {
-      condition = alltrue([
-        for file in ["handler.mjs", "feeds.json", "recommendations.toml", "model.json"] :
-        fileexists("${var.recommendations_directory}/${file}")
-      ])
+      condition     = var.recommendations_directory == null ? false : fileexists("${var.recommendations_directory}/handler.mjs")
       error_message = "Run npm run build:recommend before enabling daily recommendations."
     }
   }
+}
+
+resource "aws_s3_object" "recommendations_config" {
+  count        = local.recommendations_enabled ? 1 : 0
+  bucket       = aws_s3_bucket.site.id
+  key          = local.recommendations_config_key
+  content      = jsonencode(var.recommendations)
+  content_type = "application/json"
 }
 
 resource "aws_cloudwatch_log_group" "recommendations" {
@@ -80,6 +89,13 @@ resource "aws_iam_role_policy" "recommendations" {
     Version = "2012-10-17"
     Statement = concat(local.recommendations_bedrock_statements, [
       {
+        Effect = "Allow", Action = "s3:GetObject"
+        Resource = [
+          "${aws_s3_bucket.site.arn}/${local.feed_snapshot_key}",
+          "${aws_s3_bucket.site.arn}/${local.recommendations_config_key}"
+        ]
+      },
+      {
         Effect   = "Allow", Action = "s3:PutObject"
         Resource = "${aws_s3_bucket.site.arn}/${local.recommendations_key}"
       },
@@ -104,8 +120,9 @@ resource "aws_lambda_function" "recommendations" {
 
   environment {
     variables = {
-      RECOMMENDATIONS_BUCKET = aws_s3_bucket.site.id
-      RECOMMENDATIONS_KEY    = local.recommendations_key
+      RECOMMENDATIONS_BUCKET     = aws_s3_bucket.site.id
+      RECOMMENDATIONS_KEY        = local.recommendations_key
+      RECOMMENDATIONS_CONFIG_KEY = local.recommendations_config_key
     }
   }
   depends_on = [aws_iam_role_policy.recommendations]
@@ -146,7 +163,7 @@ resource "aws_scheduler_schedule" "recommendations" {
   count                        = local.recommendations_enabled ? 1 : 0
   name                         = "daily"
   group_name                   = aws_scheduler_schedule_group.recommendations[0].name
-  schedule_expression          = "cron(0 7 * * ? *)"
+  schedule_expression          = "cron(5 7,19 * * ? *)"
   schedule_expression_timezone = "Asia/Tokyo"
   flexible_time_window {
     mode = "OFF"
@@ -155,5 +172,5 @@ resource "aws_scheduler_schedule" "recommendations" {
     arn      = aws_lambda_function.recommendations[0].arn
     role_arn = aws_iam_role.recommendations_scheduler[0].arn
   }
-  depends_on = [aws_iam_role_policy.recommendations_scheduler]
+  depends_on = [aws_iam_role_policy.recommendations_scheduler, aws_s3_object.feed_snapshot_seed, aws_s3_object.recommendations_config]
 }

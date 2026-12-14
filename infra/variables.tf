@@ -14,9 +14,9 @@ variable "site_directory" {
   description = "Path to the dist directory built from the application"
 }
 
-variable "api_directory" {
+variable "feed_collector_directory" {
   type        = string
-  description = "Path to the api-dist directory built from the same application revision"
+  description = "Path to .reader/feed-deploy from npm run build"
 }
 
 variable "archive_output_directory" {
@@ -24,19 +24,81 @@ variable "archive_output_directory" {
   description = "Writable directory in the caller's workspace for generated Lambda ZIPs"
 }
 
-variable "auth_sha256" {
+variable "viewer_request_lambda_arn" {
   type        = string
-  sensitive   = true
-  description = "SHA-256 hex digest of username:password"
+  default     = null
+  description = "Optional versioned ARN of a caller-managed Lambda@Edge viewer-request function in us-east-1"
 
   validation {
-    condition     = can(regex("^[0-9a-f]{64}$", var.auth_sha256))
-    error_message = "Supply a lowercase SHA-256 digest."
+    condition     = var.viewer_request_lambda_arn == null || can(regex("^arn:aws:lambda:us-east-1:[0-9]{12}:function:[A-Za-z0-9_-]+:[1-9][0-9]*$", var.viewer_request_lambda_arn))
+    error_message = "Supply a us-east-1 Lambda function version ARN."
   }
+}
+
+variable "acm_certificate_arn" {
+  type        = string
+  default     = null
+  description = "Issued ACM certificate in us-east-1 that covers the configured CloudFront aliases"
+
+  validation {
+    condition     = var.acm_certificate_arn == null || can(regex("^arn:aws:acm:us-east-1:[0-9]{12}:certificate/[0-9a-f-]+$", var.acm_certificate_arn))
+    error_message = "Supply an ACM certificate ARN from us-east-1."
+  }
+}
+
+variable "cloudfront_aliases" {
+  type        = list(string)
+  default     = []
+  description = "Alternate domain names covered by the ACM certificate"
 }
 
 variable "recommendations_directory" {
   type        = string
   default     = null
-  description = "Path to .reader/deploy built by npm run build:recommend. Leave null to omit daily recommendations."
+  description = "Path to .reader/deploy built by npm run build:recommend. Required when recommendations are configured."
+}
+
+variable "feeds" {
+  type = list(object({
+    id   = string
+    name = string
+    url  = string
+  }))
+  sensitive   = true
+  description = "Ordered upstream feeds. IDs and names are public; source URLs are private."
+
+  validation {
+    condition = alltrue([
+      for feed in var.feeds : can(regex("^[a-z0-9][a-z0-9-]{0,63}$", feed.id)) &&
+      trimspace(feed.name) != "" && can(regex("^https?://[^/[:space:]]+", feed.url))
+    ]) && length(distinct([for feed in var.feeds : feed.id])) == length(var.feeds)
+    error_message = "Use unique lowercase feed IDs and nonempty names with absolute HTTP(S) URLs."
+  }
+}
+
+variable "recommendations" {
+  type = object({
+    region           = string
+    modelId          = string
+    preferencePrompt = string
+  })
+  sensitive   = true
+  default     = null
+  description = "Private settings for the optional AI digest"
+
+  validation {
+    condition = var.recommendations == null ? true : (
+      var.recommendations.region == "us-east-1" &&
+      contains([
+        "us.openai.gpt-6-luna",
+        "openai.gpt-oss-20b-1:0",
+        "openai.gpt-oss-120b-1:0",
+        "us.amazon.nova-2-lite-v1:0",
+        "us.amazon.ergo-1.0",
+        "us.anthropic.claude-haiku-5-5",
+      ], var.recommendations.modelId) &&
+      trimspace(var.recommendations.preferencePrompt) != ""
+    )
+    error_message = "Specify a supported us-east-1 model and a nonempty preferencePrompt."
+  }
 }
