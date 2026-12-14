@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1181.0",
+    "@aws-sdk/client-s3": "^3.1181.0",
     "fast-xml-parser": "^5.12.1",
     "idb": "^8.0.4",
     "react": "^19.3.1",
@@ -22,6 +23,7 @@
     "build": "tsc --noEmit && vite build && node offline.mjs && node server/package.mjs",
     "preview": "vite preview",
     "recommend": "node server/generate-daily.mjs",
-    "dev:recommend": "npm run recommend && npm run dev"
+    "dev:recommend": "npm run recommend && npm run dev",
+    "build:recommend": "node server/package-daily.mjs"
   }
 }
