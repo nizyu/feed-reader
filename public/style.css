@@ -71,8 +71,20 @@ a { color: inherit; overflow-wrap: anywhere; }
 .back-to-feeds { display: none; }
 .articles-header { padding-bottom: 12px; }
 article { padding: 18px 0; border-top: 1px solid #b7c4b9; }
-article a { display: block; font-size: 1.13rem; font-weight: 650; text-decoration: none; }
+article .article-title { display: block; font-size: 1.13rem; font-weight: 650; text-decoration: none; }
 article a:hover { text-decoration: underline; }
+.article-chat {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 6px 12px;
+  border: 1px solid #b7c4b9;
+  border-radius: 6px;
+  font-size: .875rem;
+  text-decoration: none;
+}
+.article-chat:hover { background: #e8ede2; }
 
 @media (max-width: 640px) {
   .reader { display: flex; flex-direction: column; }
