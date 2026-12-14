@@ -1,10 +1,11 @@
+import { parse } from 'smol-toml';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import { generateRecommendations, validateConfig } from './recommendations.mjs';
 
 try {
-  const config = JSON.parse(await readFile('.reader/recommendations.json', 'utf8'));
+  const config = parse(await readFile('.reader/recommendations.toml', 'utf8'));
   validateConfig(config);
   const feeds = JSON.parse(await readFile('public/feeds.json', 'utf8'));
   const client = new BedrockRuntimeClient({ region: config.region });
@@ -23,7 +24,7 @@ try {
   console.log(`Generated .reader/daily.xml (${count} recommendations, ${failedFeeds} feeds unavailable).`);
 } catch (error) {
   console.error(error.code === 'ENOENT'
-    ? 'Copy recommendations.example.json to .reader/recommendations.json and edit it first.'
+    ? 'Copy recommendations.example.toml to .reader/recommendations.toml and edit it first.'
     : `Recommendation generation failed: ${error.name}${error.$metadata ? '' : ' — ' + error.message}`);
   process.exitCode = 1;
 }

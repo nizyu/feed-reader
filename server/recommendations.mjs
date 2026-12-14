@@ -13,7 +13,7 @@ const models = new Map([
 export function validateConfig(config) {
   if (!models.has(config?.modelId) || typeof config.region !== 'string' || !config.region.trim()
     || typeof config.preferencePrompt !== 'string' || !config.preferencePrompt.trim()) {
-    throw new Error('Set region, a supported modelId, and preferencePrompt in .reader/recommendations.json.');
+    throw new Error('Set region, a supported modelId, and preferencePrompt in .reader/recommendations.toml.');
   }
 }
 

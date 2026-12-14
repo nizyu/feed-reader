@@ -59,19 +59,10 @@ unset reader_credentials
 
 ```sh
 mkdir -p .reader
-cp recommendations.example.json .reader/recommendations.json
+cp recommendations.example.toml .reader/recommendations.toml
 ```
 
-`.reader/recommendations.json` の `preferencePrompt` に重視したい技術や話題を記入します。モデルは `modelId` で切り替えられます。下記の値は `us-east-1` から呼び出す設定です。
-
-| モデル | modelId |
-| --- | --- |
-| GPT-6 Luna（サンプルの既定値） | `us.openai.gpt-6-luna` |
-| gpt-oss-20b | `openai.gpt-oss-20b-1:0` |
-| gpt-oss-120b | `openai.gpt-oss-120b-1:0` |
-| Nova 2 Lite | `us.amazon.nova-2-lite-v1:0` |
-| Amazon Ergo 1.0 | `us.amazon.ergo-1.0` |
-| Claude Haiku 5.5 | `us.anthropic.claude-haiku-5-5` |
+`.reader/recommendations.toml` の `preferencePrompt` に重視したい技術や話題を複数行で記入します。各項目の意味と `modelId` に指定できる値は、設定サンプル内のコメントを参照してください。以前のJSON設定を使っていた場合は、値をTOMLに移してください。
 
 対象モデルを呼び出せるAWS認証情報（例 `AWS_PROFILE`）を設定し、`npm run recommend` を実行すると、公開日時が直近24時間以内の記事から最大3件を選び、`.reader/daily.xml` に書き出します。Viteの開発サーバーを起動すると、生成済みファイルがあるときに「今日のおすすめ」が購読先に追加されます。サーバーを起動したまま再生成した場合は、リーダーの「更新」で読み直せます。
 
