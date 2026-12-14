@@ -1,0 +1,24 @@
+# Copy this file into the deployment repository. Keep private feed URLs and preferences out of public Git.
+feeds:
+  # id is stable and becomes part of the public snapshot URL.
+  - id: zenn
+    # This display name is published.
+    name: Zenn
+    # The collector reads this URL from a private S3 object.
+    url: https://zenn.dev/feed
+
+# Remove this section to disable digest generation.
+recommendations:
+  region: us-east-1
+  # Model options for us-east-1:
+  # us.openai.gpt-6-luna          GPT-6 Luna
+  # openai.gpt-oss-20b-1:0        gpt-oss-20b
+  # openai.gpt-oss-120b-1:0       gpt-oss-120b
+  # us.amazon.nova-2-lite-v1:0    Nova 2 Lite
+  # us.amazon.ergo-1.0           Amazon Ergo 1.0
+  # us.anthropic.claude-haiku-5-5 Claude Haiku 5.5
+  modelId: us.openai.gpt-6-luna
+  # Private preferences used only in the selection request.
+  preferencePrompt: |-
+    現在の関心: AWS上で運用する小規模アプリの運用負荷を下げたい。
+    優先する話題: Lambda、CloudFront、Terraformの実装や運用事例。

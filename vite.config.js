@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { defineConfig } from 'vite';
+import { isSnapshotKey } from './server/snapshots.mjs';
 import { dailyFeed, dailyUrl, loadFeeds, publishedFeeds } from './server/feed-config.mjs';
 
 async function serveSnapshots(req, res, next) {
@@ -17,7 +18,7 @@ async function serveSnapshots(req, res, next) {
       }
       return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(feeds));
     }
-    if (pathname === dailyUrl || /^\/feeds\/[a-f0-9]{24}\.xml$/.test(pathname)) {
+    if (pathname === dailyUrl || isSnapshotKey(pathname.slice(1))) {
       const file = pathname === dailyUrl ? '.reader/daily.xml' : '.reader/cache' + pathname;
       const xml = await readFile(file);
       return res.writeHead(200, { 'Content-Type': 'application/rss+xml', 'Cache-Control': 'no-store' }).end(xml);

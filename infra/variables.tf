@@ -55,5 +55,50 @@ variable "cloudfront_aliases" {
 variable "recommendations_directory" {
   type        = string
   default     = null
-  description = "Path to .reader/deploy built by npm run build:recommend. Leave null to omit daily recommendations."
+  description = "Path to .reader/deploy built by npm run build:recommend. Required when recommendations are configured."
+}
+
+variable "feeds" {
+  type = list(object({
+    id   = string
+    name = string
+    url  = string
+  }))
+  sensitive   = true
+  description = "Ordered upstream feeds. IDs and names are public; source URLs are private."
+
+  validation {
+    condition = alltrue([
+      for feed in var.feeds : can(regex("^[a-z0-9][a-z0-9-]{0,63}$", feed.id)) &&
+      trimspace(feed.name) != "" && can(regex("^https?://[^/[:space:]]+", feed.url))
+    ]) && length(distinct([for feed in var.feeds : feed.id])) == length(var.feeds)
+    error_message = "Use unique lowercase feed IDs and nonempty names with absolute HTTP(S) URLs."
+  }
+}
+
+variable "recommendations" {
+  type = object({
+    region           = string
+    modelId          = string
+    preferencePrompt = string
+  })
+  sensitive   = true
+  default     = null
+  description = "Private settings for the optional AI digest"
+
+  validation {
+    condition = var.recommendations == null ? true : (
+      var.recommendations.region == "us-east-1" &&
+      contains([
+        "us.openai.gpt-6-luna",
+        "openai.gpt-oss-20b-1:0",
+        "openai.gpt-oss-120b-1:0",
+        "us.amazon.nova-2-lite-v1:0",
+        "us.amazon.ergo-1.0",
+        "us.anthropic.claude-haiku-5-5",
+      ], var.recommendations.modelId) &&
+      trimspace(var.recommendations.preferencePrompt) != ""
+    )
+    error_message = "Specify a supported us-east-1 model and a nonempty preferencePrompt."
+  }
 }

@@ -19,10 +19,11 @@ export async function loadFeeds() {
     if (typeof feed?.name !== 'string' || typeof feed.url !== 'string') {
       throw new Error('Each feed requires a name and URL.');
     }
-    const { name, url } = feed;
+    const { id, name, url } = feed;
     if (/^https?:\/\//i.test(url)) {
-      const id = createHash('sha256').update(url).digest('hex').slice(0, 24);
-      return { name, url, path: '/feeds/' + id + '.xml' };
+      const key = id ?? createHash('sha256').update(url).digest('hex').slice(0, 24);
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(key)) throw new Error('Invalid feed ID.');
+      return { name, url, path: '/feeds/' + key + '.xml' };
     }
     const origin = 'https://reader.invalid';
     const local = new URL(url, origin);

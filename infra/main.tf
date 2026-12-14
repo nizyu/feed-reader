@@ -88,17 +88,21 @@ resource "aws_s3_bucket_policy" "site" {
 }
 
 locals {
-  dist           = var.site_directory
-  deployed_feeds = local.recommendations_enabled ? jsondecode(file("${local.dist}/feeds.json")) : []
+  dist = var.site_directory
+  # The public manifest includes only display names and generated paths.
+  public_feeds = nonsensitive([for feed in var.feeds : {
+    name = feed.name
+    url  = "/feeds/${feed.id}.xml"
+  }])
   daily_feed = {
     name            = "今日のおすすめ"
     url             = "/${local.recommendations_key}"
     showDescription = true
   }
-  deployed_feeds_json = local.recommendations_enabled ? jsonencode(concat(
-    [local.daily_feed],
-    [for feed in local.deployed_feeds : feed if feed.url != local.daily_feed.url]
-  )) : null
+  deployed_feeds_json = jsonencode(concat(
+    local.recommendations_enabled ? [local.daily_feed] : [],
+    local.public_feeds
+  ))
   mime = {
     js          = "application/javascript", css = "text/css", html = "text/html",
     png         = "image/png", xml = "application/xml", json = "application/json",
@@ -108,8 +112,8 @@ locals {
 
 resource "aws_s3_object" "app" {
   for_each = {
-    for path in fileset(local.dist, "**") : path => (
-      path == "feeds.json" && local.recommendations_enabled ? local.deployed_feeds_json : null
+    for path in setunion(fileset(local.dist, "**"), ["feeds.json"]) : path => (
+      path == "feeds.json" ? local.deployed_feeds_json : null
     )
   }
   bucket        = aws_s3_bucket.site.id

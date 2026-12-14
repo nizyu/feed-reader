@@ -1,0 +1,5 @@
+{
+  "region": "us-east-1",
+  "modelId": "us.openai.gpt-6-luna",
+  "preferencePrompt": "現在の関心: AWS上で運用する小規模アプリの運用負荷を下げたい。\n優先する話題: Lambda、CloudFront、Terraformの実装や運用事例。"
+}

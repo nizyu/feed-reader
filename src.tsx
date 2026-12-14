@@ -38,8 +38,14 @@ function articleHash(url = '') {
   return '#articles' + (url ? '/' + encodeURIComponent(url) : '');
 }
 
+function snapshotIsStale(feed: Section, now: number) {
+  const hours = feed.url === '/summaries/daily.xml' ? 14 : 2;
+  return feed.updated !== undefined && now - feed.updated >= hours * 60 * 60 * 1000;
+}
+
 function App(){
   const [sections,setSections]=useState<Section[]>([]),[busy,setBusy]=useState(true),[notice,setNotice]=useState('');
+  const [now, setNow] = useState(Date.now);
   const [view, setView] = useState(() => window.location.hash);
   const articleHeading = useRef<HTMLHeadingElement>(null);
   const feedHeading = useRef<HTMLHeadingElement>(null);
@@ -68,6 +74,10 @@ function App(){
     finally{setBusy(false)}
   }
   useEffect(()=>{void refresh()},[]);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => {
     function navigate() {
       setView(window.location.hash);
@@ -106,6 +116,7 @@ function App(){
               <li key={feed.url}>
                 <a href={articleHash(feed.url)} aria-current={activeFeed === feed ? 'page' : undefined}>
                   {feed.name}
+                  {snapshotIsStale(feed, now) && <small>（前回分）</small>}
                 </a>
               </li>
             ))}
@@ -123,7 +134,12 @@ function App(){
             <h2 id="articles-heading" ref={articleHeading} tabIndex={-1}>{activeFeed?.name ?? 'すべての記事'}</h2>
             <small>{items.length} 件</small>
           </div>
-          {activeFeed?.updated && <small>最終更新 {new Date(activeFeed.updated).toLocaleString('ja-JP')}</small>}
+          {activeFeed?.updated && (
+            <small>
+              最終更新 {new Date(activeFeed.updated).toLocaleString('ja-JP')}
+              {snapshotIsStale(activeFeed, now) && '・前回分を表示中'}
+            </small>
+          )}
           {items.map((item, index) => (
             <article key={index}>
               <small>{item.source}　{item.date ? new Date(item.date).toLocaleDateString('ja-JP') : ''}</small>

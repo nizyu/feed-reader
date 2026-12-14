@@ -1,26 +1,25 @@
-import { readFile } from 'node:fs/promises';
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { snapshotKey } from './feed-config.mjs';
-import { parse } from 'smol-toml';
+import { readS3Json } from './s3-json.mjs';
 import { generateRecommendations } from './recommendations.mjs';
 
 const s3 = new S3Client();
-const configFile = new URL('./recommendations.toml', import.meta.url);
+const Bucket = process.env.RECOMMENDATIONS_BUCKET;
 
 export async function handler() {
-  const config = parse(await readFile(configFile, 'utf8'));
+  const config = await readS3Json(s3, Bucket, process.env.RECOMMENDATIONS_CONFIG_KEY);
   const bedrock = new BedrockRuntimeClient({ region: config.region });
   try {
-    const snapshot = await s3.send(new GetObjectCommand({ Bucket: process.env.RECOMMENDATIONS_BUCKET, Key: snapshotKey }));
-    const articles = Object.values(JSON.parse(await snapshot.Body.transformToString())).flat();
+    const snapshot = await readS3Json(s3, Bucket, snapshotKey);
+    const articles = Object.values(snapshot).flat();
     const { xml, count } = await generateRecommendations({
       config, articles, converse: request => bedrock.send(new ConverseCommand(request), {
         abortSignal: AbortSignal.timeout(150_000),
       }),
     });
     await s3.send(new PutObjectCommand({
-      Bucket: process.env.RECOMMENDATIONS_BUCKET,
+      Bucket,
       Key: process.env.RECOMMENDATIONS_KEY,
       Body: xml,
       ContentType: 'application/rss+xml; charset=utf-8',

@@ -1,12 +1,22 @@
 locals {
   feed_collector_name = "${var.name_prefix}-feeds"
   feed_snapshot_key   = "private/feed-snapshot.json"
+  feed_config_key     = "private/config/feeds.json"
 }
 
 data "archive_file" "feed_collector" {
   type        = "zip"
-  source_dir  = var.feed_collector_directory
+  source_file = "${var.feed_collector_directory}/handler.mjs"
   output_path = "${var.archive_output_directory}/${local.feed_collector_name}.zip"
+}
+
+resource "aws_s3_object" "feed_config" {
+  bucket = aws_s3_bucket.site.id
+  key    = local.feed_config_key
+  content = jsonencode([for feed in var.feeds : {
+    name = feed.name, url = feed.url, path = "/feeds/${feed.id}.xml"
+  }])
+  content_type = "application/json"
 }
 
 resource "aws_s3_object" "feed_snapshot_seed" {
@@ -42,7 +52,12 @@ resource "aws_iam_role_policy" "feed_collector" {
     Version = "2012-10-17"
     Statement = [
       { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.site.arn}/${local.feed_snapshot_key}" },
-      { Effect = "Allow", Action = "s3:PutObject", Resource = "${aws_s3_bucket.site.arn}/feeds/*.xml" },
+      { Effect = "Allow", Action = "s3:GetObject", Resource = "${aws_s3_bucket.site.arn}/${local.feed_config_key}" },
+      {
+        Effect    = "Allow", Action = "s3:ListBucket", Resource = aws_s3_bucket.site.arn
+        Condition = { StringEquals = { "s3:prefix" = "feeds/" } }
+      },
+      { Effect = "Allow", Action = ["s3:PutObject", "s3:DeleteObject"], Resource = "${aws_s3_bucket.site.arn}/feeds/*.xml" },
       { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.feed_collector.arn}:log-stream:*" }
     ]
   })
@@ -59,7 +74,10 @@ resource "aws_lambda_function" "feed_collector" {
   memory_size      = 256
 
   environment {
-    variables = { FEED_BUCKET = aws_s3_bucket.site.id }
+    variables = {
+      FEED_BUCKET     = aws_s3_bucket.site.id
+      FEED_CONFIG_KEY = local.feed_config_key
+    }
   }
   depends_on = [aws_iam_role_policy.feed_collector]
 }
@@ -102,5 +120,5 @@ resource "aws_scheduler_schedule" "feed_collector" {
     arn      = aws_lambda_function.feed_collector.arn
     role_arn = aws_iam_role.feed_scheduler.arn
   }
-  depends_on = [aws_iam_role_policy.feed_scheduler, aws_s3_object.feed_snapshot_seed]
+  depends_on = [aws_iam_role_policy.feed_scheduler, aws_s3_object.feed_snapshot_seed, aws_s3_object.feed_config]
 }

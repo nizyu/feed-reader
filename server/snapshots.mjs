@@ -1,5 +1,9 @@
 import { collectFeed, rss } from './feed-xml.mjs';
 
+export function isSnapshotKey(key) {
+  return /^feeds\/[a-z0-9][a-z0-9-]{0,63}\.xml$/.test(key);
+}
+
 export async function refreshSnapshots({ feeds, previous, publish, now = Date.now() }) {
   const snapshot = {};
   let failed = 0;
@@ -19,6 +23,5 @@ export async function refreshSnapshots({ feeds, previous, publish, now = Date.no
     await publish(feed.path.slice(1), rss(feed.name, items, now));
     snapshot[feed.path] = articles;
   }
-  if (remote.length && failed === remote.length) throw new Error('Could not refresh any external feeds.');
   return { snapshot, failed };
 }
