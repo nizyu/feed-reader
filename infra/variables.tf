@@ -34,3 +34,9 @@ variable "auth_sha256" {
     error_message = "Supply a lowercase SHA-256 digest."
   }
 }
+
+variable "recommendations_directory" {
+  type        = string
+  default     = null
+  description = "Path to .reader/deploy built by npm run build:recommend. Leave null to omit daily recommendations."
+}

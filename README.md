@@ -66,4 +66,18 @@ cp recommendations.example.toml .reader/recommendations.toml
 
 対象モデルを呼び出せるAWS認証情報（例 `AWS_PROFILE`）を設定し、`npm run recommend` を実行すると、公開日時が直近24時間以内の記事から最大3件を選び、`.reader/daily.xml` に書き出します。Viteの開発サーバーを起動すると、生成済みファイルがあるときに「今日のおすすめ」が購読先に追加されます。サーバーを起動したまま再生成した場合は、リーダーの「更新」で読み直せます。
 
-`npm run dev:recommend` はRSS生成に成功してから開発サーバーを起動します。通常の `npm run dev` は既存の結果で起動でき、画面の表示や更新に伴うBedrock呼び出しはありません。生成に失敗した場合は前回の結果を保持します。`.reader/` はGitと本番ビルドの対象外です。AWSでの定期実行とS3への書き込みは後から追加できます。
+`npm run dev:recommend` はRSS生成に成功してから開発サーバーを起動します。通常の `npm run dev` は既存の結果で起動でき、画面の表示や更新に伴うBedrock呼び出しはありません。生成に失敗した場合は前回の結果を保持します。`.reader/` はGitと本番ビルドの対象外です。
+
+## AWSで今日のおすすめを配信する
+
+ローカルで使った `.reader/recommendations.toml` を用意し、通常の `npm run build` に加えて `npm run build:recommend` を実行します。デプロイ用リポジトリのモジュール呼び出しに次の引数を追加すると、毎朝7時（日本時間）に生成用Lambdaが起動します。
+
+```hcl
+recommendations_directory = "${path.root}/artifacts/feed-reader/.reader/deploy"
+```
+
+通常のサイトと同じCloudFront経由で `/summaries/daily.xml` を配信し、購読先に「今日のおすすめ」を追加します。初回起動を待たずに試す場合は、AWS Lambdaコンソールから生成用関数をテスト実行できます。生成に失敗した場合は前回のRSSが残ります。モデルや好みを変更した後は、生成用成果物を作り直してTerraformを適用します。好みのプロンプトを含む成果物とZIPは非公開で保管してください。
+
+生成用ロールには、設定モデルの `bedrock:InvokeModel`、サマリ1ファイルへの `s3:PutObject`、専用ロググループへのログ出力を付与します。クロスリージョン推論では、Terraformの実行ロールに `bedrock:GetInferenceProfile` が必要です。生成用ロールは、取得した推論プロファイルと、そのプロファイル経由で使われる送信元・送信先のモデルだけを呼び出せます。組織のSCPを使っている場合は、推論プロファイルに含まれる送信先での実行も許可してください。
+
+AWS Marketplace経由のモデルを初めて使う場合は、モデルの利用開始に必要な手続きをアカウント側で済ませます。生成Lambdaには購読管理の権限を付与しません。詳しくは [Bedrockのモデルアクセス](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html) を参照してください。
