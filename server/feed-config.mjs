@@ -1,0 +1,38 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+
+export const dailyUrl = '/summaries/daily.xml';
+export const dailyFeed = { name: '今日のおすすめ', url: dailyUrl, showDescription: true };
+export const snapshotKey = 'private/feed-snapshot.json';
+
+export async function loadFeeds() {
+  let contents;
+  try {
+    contents = await readFile('.reader/feeds.json', 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    contents = await readFile('feeds.example.json', 'utf8');
+  }
+  const feeds = JSON.parse(contents);
+  if (!Array.isArray(feeds)) throw new Error('Expected a feed configuration array.');
+  return feeds.map(feed => {
+    if (typeof feed?.name !== 'string' || typeof feed.url !== 'string') {
+      throw new Error('Each feed requires a name and URL.');
+    }
+    const { name, url } = feed;
+    if (/^https?:\/\//i.test(url)) {
+      const id = createHash('sha256').update(url).digest('hex').slice(0, 24);
+      return { name, url, path: '/feeds/' + id + '.xml' };
+    }
+    const origin = 'https://reader.invalid';
+    const local = new URL(url, origin);
+    if (url.startsWith('//') || local.origin !== origin || local.pathname.startsWith('/private/')) {
+      throw new Error('Feed URLs must use HTTP(S) or refer to a same-origin file.');
+    }
+    return { name, url: local.pathname + local.search, path: local.pathname + local.search };
+  });
+}
+
+export function publishedFeeds(feeds) {
+  return feeds.map(({ name, path }) => ({ name, url: path }));
+}

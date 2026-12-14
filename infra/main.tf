@@ -1,5 +1,3 @@
-data "aws_region" "current" {}
-
 resource "aws_s3_bucket" "site" {
   bucket_prefix = "${var.name_prefix}-"
 }
@@ -19,85 +17,14 @@ resource "aws_cloudfront_origin_access_control" "site" {
   signing_protocol                  = "sigv4"
 }
 
-resource "aws_iam_role" "edge" {
-  name_prefix = "reader-edge-"
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow", Action = "sts:AssumeRole",
-      Principal = { Service = ["lambda.amazonaws.com", "edgelambda.amazonaws.com"] }
-    }]
-  })
-}
-
-resource "aws_iam_role_policy_attachment" "logs" {
-  role       = aws_iam_role.edge.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
-}
-
-data "archive_file" "auth" {
-  type                    = "zip"
-  source_content          = templatefile("${path.module}/auth.js.tftpl", { auth_sha256 = var.auth_sha256 })
-  source_content_filename = "index.js"
-  output_path             = "${var.archive_output_directory}/${var.name_prefix}-auth.zip"
-}
-
-resource "aws_lambda_function" "auth" {
-  function_name    = "${var.name_prefix}-auth"
-  role             = aws_iam_role.edge.arn
-  runtime          = "nodejs22.x"
-  handler          = "index.handler"
-  filename         = data.archive_file.auth.output_path
-  source_code_hash = data.archive_file.auth.output_base64sha256
-  publish          = true
-
-  lifecycle {
-    precondition {
-      condition     = data.aws_region.current.region == "us-east-1"
-      error_message = "Pass an AWS provider configured for us-east-1 to this module."
-    }
-  }
-}
-
 resource "aws_cloudfront_distribution" "site" {
   enabled             = true
   default_root_object = "index.html"
+  aliases             = var.cloudfront_aliases
   origin {
     domain_name              = aws_s3_bucket.site.bucket_regional_domain_name
     origin_id                = "site"
     origin_access_control_id = aws_cloudfront_origin_access_control.site.id
-  }
-  origin {
-    origin_id                = "api"
-    domain_name              = trimsuffix(trimprefix(aws_lambda_function_url.api.function_url, "https://"), "/")
-    origin_access_control_id = aws_cloudfront_origin_access_control.api.id
-    custom_origin_config {
-      http_port              = 80
-      https_port             = 443
-      origin_protocol_policy = "https-only"
-      origin_ssl_protocols   = ["TLSv1.2"]
-    }
-  }
-  ordered_cache_behavior {
-    path_pattern           = "/api/*"
-    target_origin_id       = "api"
-    viewer_protocol_policy = "redirect-to-https"
-    allowed_methods        = ["GET", "HEAD"]
-    cached_methods         = ["GET", "HEAD"]
-    compress               = true
-    min_ttl                = 0
-    default_ttl            = 0
-    max_ttl                = 300
-    forwarded_values {
-      query_string = false
-      cookies {
-        forward = "none"
-      }
-    }
-    lambda_function_association {
-      event_type = "viewer-request"
-      lambda_arn = aws_lambda_function.auth.qualified_arn
-    }
   }
   default_cache_behavior {
     target_origin_id       = "site"
@@ -114,9 +41,12 @@ resource "aws_cloudfront_distribution" "site" {
         forward = "none"
       }
     }
-    lambda_function_association {
-      event_type = "viewer-request"
-      lambda_arn = aws_lambda_function.auth.qualified_arn
+    dynamic "lambda_function_association" {
+      for_each = var.viewer_request_lambda_arn == null ? [] : [var.viewer_request_lambda_arn]
+      content {
+        event_type = "viewer-request"
+        lambda_arn = lambda_function_association.value
+      }
     }
   }
   restrictions {
@@ -125,7 +55,17 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = var.acm_certificate_arn == null
+    acm_certificate_arn            = var.acm_certificate_arn
+    ssl_support_method             = var.acm_certificate_arn == null ? null : "sni-only"
+    minimum_protocol_version       = var.acm_certificate_arn == null ? "TLSv1" : "TLSv1.2_2021"
+  }
+
+  lifecycle {
+    precondition {
+      condition     = (length(var.cloudfront_aliases) > 0) == (var.acm_certificate_arn != null)
+      error_message = "Specify both cloudfront_aliases and acm_certificate_arn for a custom domain."
+    }
   }
 }
 
@@ -133,11 +73,17 @@ resource "aws_s3_bucket_policy" "site" {
   bucket = aws_s3_bucket.site.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow", Action = "s3:GetObject", Resource = "${aws_s3_bucket.site.arn}/*",
-      Principal = { Service = "cloudfront.amazonaws.com" },
-      Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.site.arn } }
-    }]
+    Statement = [
+      {
+        Effect    = "Allow", Action = "s3:GetObject", Resource = "${aws_s3_bucket.site.arn}/*",
+        Principal = { Service = "cloudfront.amazonaws.com" },
+        Condition = { StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.site.arn } }
+      },
+      {
+        Effect    = "Deny", Action = "s3:GetObject", Resource = "${aws_s3_bucket.site.arn}/private/*",
+        Principal = { Service = "cloudfront.amazonaws.com" }
+      }
+    ]
   })
 }
 

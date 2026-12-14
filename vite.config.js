@@ -1,54 +1,41 @@
 import { readFile } from 'node:fs/promises';
 import { defineConfig } from 'vite';
-import { feedApi } from './server/routes.mjs';
+import { dailyFeed, dailyUrl, loadFeeds, publishedFeeds } from './server/feed-config.mjs';
 
-const configFile = new URL('./public/feeds.json', import.meta.url);
-const dailyFile = new URL('./.reader/daily.xml', import.meta.url);
-const dailyUrl = '/summaries/daily.xml';
-
-function installApi(server) {
-  server.middlewares.use(feedApi(configFile));
-}
-
-function installDailyFeed(server) {
-  server.middlewares.use(async (req, res, next) => {
-    const { pathname } = new URL(req.url, 'http://localhost');
-    if (req.method !== 'GET' || !['/feeds.json', dailyUrl].includes(pathname)) return next();
-    let xml;
-    try {
-      xml = await readFile(dailyFile);
-    } catch (error) {
-      if (error.code !== 'ENOENT') return next(error);
-      if (pathname === dailyUrl) return res.writeHead(404).end();
-      return next();
-    }
-    if (pathname === dailyUrl) {
-      return res.writeHead(200, { 'Content-Type': 'application/rss+xml', 'Cache-Control': 'no-store' }).end(xml);
-    }
-    try {
-      const feeds = JSON.parse(await readFile(configFile, 'utf8'));
-      if (!feeds.some(feed => feed.url === dailyUrl)) {
-        feeds.unshift({ name: '今日のおすすめ', url: dailyUrl, showDescription: true });
+async function serveSnapshots(req, res, next) {
+  const { pathname } = new URL(req.url, 'http://localhost');
+  if (req.method !== 'GET') return next();
+  if (pathname.startsWith('/private/')) return res.writeHead(404).end();
+  try {
+    if (pathname === '/feeds.json') {
+      const feeds = publishedFeeds(await loadFeeds());
+      try {
+        await readFile('.reader/daily.xml');
+        feeds.unshift(dailyFeed);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
       }
       return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(feeds));
-    } catch (error) {
-      return next(error);
     }
-  });
+    if (pathname === dailyUrl || /^\/feeds\/[a-f0-9]{24}\.xml$/.test(pathname)) {
+      const file = pathname === dailyUrl ? '.reader/daily.xml' : '.reader/cache' + pathname;
+      const xml = await readFile(file);
+      return res.writeHead(200, { 'Content-Type': 'application/rss+xml', 'Cache-Control': 'no-store' }).end(xml);
+    }
+    return next();
+  } catch (error) {
+    if (error.code === 'ENOENT') return res.writeHead(404).end();
+    return next(error);
+  }
 }
 
 export default defineConfig({
   server: {
-    fs: {
-      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.reader/**'],
-    },
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.reader/**'] },
   },
   plugins: [{
-    name: 'feed-api',
-    configureServer(server) {
-      installDailyFeed(server);
-      installApi(server);
-    },
-    configurePreviewServer: installApi,
+    name: 'local-feed-snapshots',
+    configureServer(server) { server.middlewares.use(serveSnapshots); },
+    configurePreviewServer(server) { server.middlewares.use(serveSnapshots); },
   }],
 });

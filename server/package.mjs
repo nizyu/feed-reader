@@ -1,8 +1,14 @@
 import { build } from 'esbuild';
-import { copyFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { loadFeeds, publishedFeeds } from './feed-config.mjs';
 
-await build({ entryPoints: ['server/start.mjs'], bundle: true, platform: 'node',
-  format: 'esm', outfile: 'api-dist/server.mjs', target: 'node22',
-  banner: { js: "import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);" } });
-await copyFile('public/feeds.json', 'api-dist/feeds.json');
-await writeFile('api-dist/run.sh', '#!/bin/sh\nexec node server.mjs\n', { mode: 0o755 });
+const feeds = await loadFeeds();
+const directory = '.reader/feed-deploy';
+await mkdir(directory, { recursive: true });
+await build({
+  entryPoints: ['server/snapshot-handler.mjs'], bundle: true, platform: 'node',
+  format: 'esm', outfile: directory + '/handler.mjs', target: 'node22',
+  banner: { js: "import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);" },
+});
+await writeFile(directory + '/feeds.json', JSON.stringify(feeds), { mode: 0o600 });
+await writeFile('dist/feeds.json', JSON.stringify(publishedFeeds(feeds)));

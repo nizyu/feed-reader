@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import { parse } from 'smol-toml';
 import { validateConfig } from './recommendations.mjs';
@@ -19,6 +19,5 @@ await build({
   outfile: `${directory}/handler.mjs`,
   banner: { js: "import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);" },
 });
-await copyFile('public/feeds.json', `${directory}/feeds.json`);
 await writeFile(`${directory}/recommendations.toml`, contents, { mode: 0o600 });
 await writeFile(`${directory}/model.json`, JSON.stringify({ modelId: config.modelId, region: config.region }));

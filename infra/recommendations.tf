@@ -26,7 +26,7 @@ data "archive_file" "recommendations" {
   lifecycle {
     precondition {
       condition = alltrue([
-        for file in ["handler.mjs", "feeds.json", "recommendations.toml", "model.json"] :
+        for file in ["handler.mjs", "recommendations.toml", "model.json"] :
         fileexists("${var.recommendations_directory}/${file}")
       ])
       error_message = "Run npm run build:recommend before enabling daily recommendations."
@@ -79,6 +79,10 @@ resource "aws_iam_role_policy" "recommendations" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = concat(local.recommendations_bedrock_statements, [
+      {
+        Effect   = "Allow", Action = "s3:GetObject"
+        Resource = "${aws_s3_bucket.site.arn}/${local.feed_snapshot_key}"
+      },
       {
         Effect   = "Allow", Action = "s3:PutObject"
         Resource = "${aws_s3_bucket.site.arn}/${local.recommendations_key}"
@@ -146,7 +150,7 @@ resource "aws_scheduler_schedule" "recommendations" {
   count                        = local.recommendations_enabled ? 1 : 0
   name                         = "daily"
   group_name                   = aws_scheduler_schedule_group.recommendations[0].name
-  schedule_expression          = "cron(0 7 * * ? *)"
+  schedule_expression          = "cron(5 7,19 * * ? *)"
   schedule_expression_timezone = "Asia/Tokyo"
   flexible_time_window {
     mode = "OFF"
@@ -155,5 +159,5 @@ resource "aws_scheduler_schedule" "recommendations" {
     arn      = aws_lambda_function.recommendations[0].arn
     role_arn = aws_iam_role.recommendations_scheduler[0].arn
   }
-  depends_on = [aws_iam_role_policy.recommendations_scheduler]
+  depends_on = [aws_iam_role_policy.recommendations_scheduler, aws_s3_object.feed_snapshot_seed]
 }

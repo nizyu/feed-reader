@@ -2,14 +2,15 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {openDB} from 'idb';
 
-type Feed={id?:string,showDescription?:boolean,name:string,url:string};
+type Feed={showDescription?:boolean,name:string,url:string};
 type Item={description?:string,title:string,link:string,date:number};
-type Section=Feed & {items:Item[],error?:string};
+type Section=Feed & {items:Item[],updated?:number,error?:string};
 const db=openDB('personal-feed-reader',1,{upgrade(db){db.createObjectStore('library')}});
-function parse(xml:string,base:string,showDescription?:boolean):Item[]{
+function parse(xml:string,base:string,showDescription?:boolean){
   const doc=new DOMParser().parseFromString(xml,'application/xml');
   if(!['rss','RDF','feed'].includes(doc.documentElement.localName)||doc.querySelector('parsererror')) throw Error();
-  return Array.from(doc.querySelectorAll('item,entry')).flatMap(node=>{
+  const updated = Date.parse(doc.querySelector('lastBuildDate')?.textContent ?? '') || undefined;
+  const items = Array.from(doc.querySelectorAll('item,entry')).flatMap(node=>{
     const atom=node.localName==='entry';
     const raw=atom?node.querySelector('link[rel="alternate"],link:not([rel])')?.getAttribute('href'):node.querySelector('link')?.textContent;
     if(!raw?.trim()) return [];
@@ -20,6 +21,7 @@ function parse(xml:string,base:string,showDescription?:boolean):Item[]{
       return [{title:node.querySelector('title')?.textContent?.trim()||link.href,link:link.href,date,description:showDescription ? node.querySelector('description,summary')?.textContent?.trim() : undefined}];
     }catch{return []}
   });
+  return { items, updated };
 }
 function chatGptArticleUrl(articleUrl: string) {
   const url = new URL('https://chatgpt.com/');
@@ -52,10 +54,13 @@ function App(){
       if(!Array.isArray(feeds)||!feeds.every(f=>typeof f?.url==='string'&&typeof f.name==='string')) throw Error();
       const result=await Promise.all(feeds.map(async f=>{
         try{
-          const res=await fetch(f.id ? `/api/feeds/${encodeURIComponent(f.id)}` : f.url,{signal:AbortSignal.timeout(12000)});
+          const res=await fetch(f.url,{cache:'no-store',signal:AbortSignal.timeout(12000)});
           if(!res.ok) throw Error();
-          return {...f,items:parse(await res.text(),res.headers.get("Content-Location") || res.url,f.showDescription)};
-        }catch{return {...f,items:saved.find(s=>s.url===f.url)?.items||[],error:'取得できませんでした'}}
+          return {...f,...parse(await res.text(),res.url,f.showDescription)};
+        }catch{
+          const cached = saved.find(s=>s.url===f.url);
+          return {...f,items:cached?.items||[],updated:cached?.updated,error:'取得できませんでした'};
+        }
       }));
       setSections(result);
       try{await (await db).put('library',result,'sections')}catch{setNotice('この端末に一覧を保存できませんでした。')}
@@ -118,6 +123,7 @@ function App(){
             <h2 id="articles-heading" ref={articleHeading} tabIndex={-1}>{activeFeed?.name ?? 'すべての記事'}</h2>
             <small>{items.length} 件</small>
           </div>
+          {activeFeed?.updated && <small>最終更新 {new Date(activeFeed.updated).toLocaleString('ja-JP')}</small>}
           {items.map((item, index) => (
             <article key={index}>
               <small>{item.source}　{item.date ? new Date(item.date).toLocaleDateString('ja-JP') : ''}</small>
