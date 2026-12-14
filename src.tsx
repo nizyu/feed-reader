@@ -21,6 +21,17 @@ function parse(xml:string,base:string):Item[]{
     }catch{return []}
   });
 }
+function chatGptArticleUrl(articleUrl: string) {
+  const url = new URL('https://chatgpt.com/');
+  const prompt = [
+    '次の記事を読み、要点を日本語で3つ以内にまとめてください。',
+    '記事を読めない場合は、その旨を伝えてください。',
+    articleUrl,
+  ].join('\n');
+  url.searchParams.set('q', prompt);
+  return url.href;
+}
+
 function articleHash(url = '') {
   return '#articles' + (url ? '/' + encodeURIComponent(url) : '');
 }
@@ -110,7 +121,10 @@ function App(){
           {items.map((item, index) => (
             <article key={index}>
               <small>{item.source}　{item.date ? new Date(item.date).toLocaleDateString('ja-JP') : ''}</small>
-              <a href={item.link} target="_blank" rel="noreferrer">{item.title}</a>
+              <a className="article-title" href={item.link} target="_blank" rel="noreferrer">{item.title}</a>
+              <a className="article-chat" href={chatGptArticleUrl(item.link)} target="_blank" rel="noopener noreferrer">
+                ChatGPTで要約・質問
+              </a>
             </article>
           ))}
           {!busy && !items.length && <p>表示する記事がありません。</p>}
