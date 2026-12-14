@@ -1,0 +1,159 @@
+locals {
+  recommendations_enabled = var.recommendations_directory != null
+  recommendations_key     = "summaries/daily.xml"
+  recommendations_model   = local.recommendations_enabled ? jsondecode(file("${var.recommendations_directory}/model.json")) : null
+  recommendations_profile = local.recommendations_enabled ? startswith(local.recommendations_model.modelId, "us.") : false
+  recommendations_name    = "${var.name_prefix}-daily"
+
+  recommendations_model_id = local.recommendations_enabled ? trimprefix(local.recommendations_model.modelId, "us.") : ""
+  recommendations_source_arn = local.recommendations_enabled ? join("", [
+    "arn:aws:bedrock:", local.recommendations_model.region, "::foundation-model/", local.recommendations_model_id
+  ]) : null
+}
+
+data "aws_bedrock_inference_profile" "recommendations" {
+  count                = local.recommendations_profile ? 1 : 0
+  region               = local.recommendations_model.region
+  inference_profile_id = local.recommendations_model.modelId
+}
+
+data "archive_file" "recommendations" {
+  count       = local.recommendations_enabled ? 1 : 0
+  type        = "zip"
+  source_dir  = var.recommendations_directory
+  output_path = "${var.archive_output_directory}/${local.recommendations_name}.zip"
+
+  lifecycle {
+    precondition {
+      condition = alltrue([
+        for file in ["handler.mjs", "feeds.json", "recommendations.toml", "model.json"] :
+        fileexists("${var.recommendations_directory}/${file}")
+      ])
+      error_message = "Run npm run build:recommend before enabling daily recommendations."
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_group" "recommendations" {
+  count             = local.recommendations_enabled ? 1 : 0
+  name              = "/aws/lambda/${local.recommendations_name}"
+  retention_in_days = 14
+}
+
+resource "aws_iam_role" "recommendations" {
+  count = local.recommendations_enabled ? 1 : 0
+  name  = local.recommendations_name
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+}
+
+locals {
+  recommendations_bedrock_statements = concat(
+    [for profile in data.aws_bedrock_inference_profile.recommendations : {
+      Effect = "Allow", Action = "bedrock:InvokeModel", Resource = profile.inference_profile_arn
+    }],
+    [for profile in data.aws_bedrock_inference_profile.recommendations : {
+      Effect = "Allow", Action = "bedrock:InvokeModel"
+      Resource = distinct(concat(
+        [local.recommendations_source_arn],
+        [for model in profile.models : model.model_arn]
+      ))
+      Condition = {
+        StringEquals = { "bedrock:InferenceProfileArn" = profile.inference_profile_arn }
+      }
+    }],
+    local.recommendations_enabled && !local.recommendations_profile ? [{
+      Effect = "Allow", Action = "bedrock:InvokeModel", Resource = local.recommendations_source_arn
+    }] : []
+  )
+}
+
+resource "aws_iam_role_policy" "recommendations" {
+  count = local.recommendations_enabled ? 1 : 0
+  name  = "generate-daily-rss"
+  role  = aws_iam_role.recommendations[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(local.recommendations_bedrock_statements, [
+      {
+        Effect   = "Allow", Action = "s3:PutObject"
+        Resource = "${aws_s3_bucket.site.arn}/${local.recommendations_key}"
+      },
+      {
+        Effect   = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = "${aws_cloudwatch_log_group.recommendations[0].arn}:log-stream:*"
+      }
+    ])
+  })
+}
+
+resource "aws_lambda_function" "recommendations" {
+  count            = local.recommendations_enabled ? 1 : 0
+  function_name    = local.recommendations_name
+  role             = aws_iam_role.recommendations[0].arn
+  runtime          = "nodejs22.x"
+  handler          = "handler.handler"
+  filename         = data.archive_file.recommendations[0].output_path
+  source_code_hash = data.archive_file.recommendations[0].output_base64sha256
+  timeout          = 180
+  memory_size      = 256
+
+  environment {
+    variables = {
+      RECOMMENDATIONS_BUCKET = aws_s3_bucket.site.id
+      RECOMMENDATIONS_KEY    = local.recommendations_key
+    }
+  }
+  depends_on = [aws_iam_role_policy.recommendations]
+}
+
+resource "aws_scheduler_schedule_group" "recommendations" {
+  count = local.recommendations_enabled ? 1 : 0
+  name  = local.recommendations_name
+}
+
+resource "aws_iam_role" "recommendations_scheduler" {
+  count = local.recommendations_enabled ? 1 : 0
+  name  = "${local.recommendations_name}-scheduler"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow", Action = "sts:AssumeRole", Principal = { Service = "scheduler.amazonaws.com" }
+      Condition = {
+        ArnEquals = { "aws:SourceArn" = aws_scheduler_schedule_group.recommendations[0].arn }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "recommendations_scheduler" {
+  count = local.recommendations_enabled ? 1 : 0
+  name  = "invoke-daily-rss"
+  role  = aws_iam_role.recommendations_scheduler[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow", Action = "lambda:InvokeFunction", Resource = aws_lambda_function.recommendations[0].arn
+    }]
+  })
+}
+
+resource "aws_scheduler_schedule" "recommendations" {
+  count                        = local.recommendations_enabled ? 1 : 0
+  name                         = "daily"
+  group_name                   = aws_scheduler_schedule_group.recommendations[0].name
+  schedule_expression          = "cron(0 7 * * ? *)"
+  schedule_expression_timezone = "Asia/Tokyo"
+  flexible_time_window {
+    mode = "OFF"
+  }
+  target {
+    arn      = aws_lambda_function.recommendations[0].arn
+    role_arn = aws_iam_role.recommendations_scheduler[0].arn
+  }
+  depends_on = [aws_iam_role_policy.recommendations_scheduler]
+}

@@ -2,11 +2,11 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {openDB} from 'idb';
 
-type Feed={id?:string,name:string,url:string};
-type Item={title:string,link:string,date:number};
+type Feed={id?:string,showDescription?:boolean,name:string,url:string};
+type Item={description?:string,title:string,link:string,date:number};
 type Section=Feed & {items:Item[],error?:string};
 const db=openDB('personal-feed-reader',1,{upgrade(db){db.createObjectStore('library')}});
-function parse(xml:string,base:string):Item[]{
+function parse(xml:string,base:string,showDescription?:boolean):Item[]{
   const doc=new DOMParser().parseFromString(xml,'application/xml');
   if(!['rss','RDF','feed'].includes(doc.documentElement.localName)||doc.querySelector('parsererror')) throw Error();
   return Array.from(doc.querySelectorAll('item,entry')).flatMap(node=>{
@@ -17,7 +17,7 @@ function parse(xml:string,base:string):Item[]{
       const link=new URL(raw.trim(),base);
       if(!['https:','http:'].includes(link.protocol)) return [];
       const date=Date.parse(node.querySelector('published,updated,pubDate')?.textContent||'')||0;
-      return [{title:node.querySelector('title')?.textContent?.trim()||link.href,link:link.href,date}];
+      return [{title:node.querySelector('title')?.textContent?.trim()||link.href,link:link.href,date,description:showDescription ? node.querySelector('description,summary')?.textContent?.trim() : undefined}];
     }catch{return []}
   });
 }
@@ -54,7 +54,7 @@ function App(){
         try{
           const res=await fetch(f.id ? `/api/feeds/${encodeURIComponent(f.id)}` : f.url,{signal:AbortSignal.timeout(12000)});
           if(!res.ok) throw Error();
-          return {...f,items:parse(await res.text(),res.headers.get("Content-Location") || res.url)};
+          return {...f,items:parse(await res.text(),res.headers.get("Content-Location") || res.url,f.showDescription)};
         }catch{return {...f,items:saved.find(s=>s.url===f.url)?.items||[],error:'取得できませんでした'}}
       }));
       setSections(result);
@@ -122,6 +122,7 @@ function App(){
             <article key={index}>
               <small>{item.source}　{item.date ? new Date(item.date).toLocaleDateString('ja-JP') : ''}</small>
               <a className="article-title" href={item.link} target="_blank" rel="noreferrer">{item.title}</a>
+              {item.description && <p className="article-description">{item.description}</p>}
               <a className="article-chat" href={chatGptArticleUrl(item.link)} target="_blank" rel="noopener noreferrer">
                 ChatGPTで要約・質問
               </a>

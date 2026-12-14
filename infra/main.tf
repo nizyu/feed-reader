@@ -142,7 +142,17 @@ resource "aws_s3_bucket_policy" "site" {
 }
 
 locals {
-  dist = var.site_directory
+  dist           = var.site_directory
+  deployed_feeds = local.recommendations_enabled ? jsondecode(file("${local.dist}/feeds.json")) : []
+  daily_feed = {
+    name            = "今日のおすすめ"
+    url             = "/${local.recommendations_key}"
+    showDescription = true
+  }
+  deployed_feeds_json = local.recommendations_enabled ? jsonencode(concat(
+    [local.daily_feed],
+    [for feed in local.deployed_feeds : feed if feed.url != local.daily_feed.url]
+  )) : null
   mime = {
     js          = "application/javascript", css = "text/css", html = "text/html",
     png         = "image/png", xml = "application/xml", json = "application/json",
@@ -151,13 +161,18 @@ locals {
 }
 
 resource "aws_s3_object" "app" {
-  for_each      = fileset(local.dist, "**")
+  for_each = {
+    for path in fileset(local.dist, "**") : path => (
+      path == "feeds.json" && local.recommendations_enabled ? local.deployed_feeds_json : null
+    )
+  }
   bucket        = aws_s3_bucket.site.id
-  key           = each.value
-  source        = "${local.dist}/${each.value}"
-  source_hash   = filemd5("${local.dist}/${each.value}")
-  content_type  = lookup(local.mime, element(reverse(split(".", each.value)), 0), "application/octet-stream")
-  cache_control = startswith(each.value, "assets/") ? "public,max-age=31536000,immutable" : "no-cache"
+  key           = each.key
+  source        = each.value == null ? "${local.dist}/${each.key}" : null
+  content       = each.value
+  source_hash   = each.value == null ? filemd5("${local.dist}/${each.key}") : md5(each.value)
+  content_type  = lookup(local.mime, element(reverse(split(".", each.key)), 0), "application/octet-stream")
+  cache_control = startswith(each.key, "assets/") ? "public,max-age=31536000,immutable" : "no-cache"
 }
 
 resource "terraform_data" "build" {
