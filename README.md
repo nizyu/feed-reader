@@ -54,3 +54,25 @@ unset reader_credentials
 `npm run dev` でUIとReact Routerのサーバー側loaderが同時に起動します。別端末から `curl -i http://localhost:5173/api/feeds/zenn` で検証できます。`npm run build && npm run preview` でも同じAPIが使えます。Lambda用成果物単体は `(cd api-dist && ./run.sh)` で起動し、ポート8080で確認できます。
 
 本番ではCloudFrontの /api/* がBasic認証後にOAC署名付きでLambda Function URLへ接続し、Lambda Web AdapterがHTTPサーバーへ転送します。購読設定はビルド時にLambdaにも同梱されるため、変更時には再ビルドとTerraform適用が必要です。AI生成権限は付与しません。
+
+## 今日のおすすめをローカルで試す
+
+```sh
+mkdir -p .reader
+cp recommendations.example.json .reader/recommendations.json
+```
+
+`.reader/recommendations.json` の `preferencePrompt` に重視したい技術や話題を記入します。モデルは `modelId` で切り替えられます。下記の値は `us-east-1` から呼び出す設定です。
+
+| モデル | modelId |
+| --- | --- |
+| GPT-6 Luna（サンプルの既定値） | `us.openai.gpt-6-luna` |
+| gpt-oss-20b | `openai.gpt-oss-20b-1:0` |
+| gpt-oss-120b | `openai.gpt-oss-120b-1:0` |
+| Nova 2 Lite | `us.amazon.nova-2-lite-v1:0` |
+| Amazon Ergo 1.0 | `us.amazon.ergo-1.0` |
+| Claude Haiku 5.5 | `us.anthropic.claude-haiku-5-5` |
+
+対象モデルを呼び出せるAWS認証情報（例 `AWS_PROFILE`）を設定し、`npm run recommend` を実行すると、公開日時が直近24時間以内の記事から最大3件を選び、`.reader/daily.xml` に書き出します。Viteの開発サーバーを起動すると、生成済みファイルがあるときに「今日のおすすめ」が購読先に追加されます。サーバーを起動したまま再生成した場合は、リーダーの「更新」で読み直せます。
+
+`npm run dev:recommend` はRSS生成に成功してから開発サーバーを起動します。通常の `npm run dev` は既存の結果で起動でき、画面の表示や更新に伴うBedrock呼び出しはありません。生成に失敗した場合は前回の結果を保持します。`.reader/` はGitと本番ビルドの対象外です。AWSでの定期実行とS3への書き込みは後から追加できます。

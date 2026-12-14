@@ -5,3 +5,5 @@ cdk.out/
 *.tfstate*
 *.tfvars
 api-dist/
+
+.reader/

@@ -1,3 +1,4 @@
+import { fetchFeed } from './fetch-feed.mjs';
 import { readFile } from 'node:fs/promises';
 import { createStaticHandler } from 'react-router';
 
@@ -12,16 +13,8 @@ export function feedApi(configFile) {
         return new Response(null, { status: 404 });
       }
       try {
-        const upstream = await fetch(feed.url, { signal: AbortSignal.timeout(8000) });
-        if (!upstream.ok) throw new Error('upstream error');
-        const chunks = [];
-        let size = 0;
-        for await (const chunk of upstream.body) {
-          size += chunk.length;
-          if (size > 2_000_000) throw new Error('feed too large');
-          chunks.push(chunk);
-        }
-        return new Response(Buffer.concat(chunks), {
+        const upstream = await fetchFeed(feed.url);
+        return new Response(upstream.body, {
           headers: {
             'Content-Type': 'application/xml',
             'Content-Location': upstream.url,

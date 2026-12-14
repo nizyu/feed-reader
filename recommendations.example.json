@@ -1,0 +1,5 @@
+{
+  "region": "us-east-1",
+  "modelId": "us.openai.gpt-6-luna",
+  "preferencePrompt": "現在取り組んでいる技術、追いかけたいテーマ、優先度を下げたい話題をここに記入します。"
+}
