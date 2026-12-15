@@ -3,10 +3,11 @@ import {createRoot} from 'react-dom/client';
 import {openDB} from 'idb';
 
 type Feed={showDescription?:boolean,name:string,url:string};
-type Item={description?:string,title:string,link:string,date:number};
+type Item={description?:string,source?:string,title:string,link:string,date:number};
 type Section=Feed & {items:Item[],updated?:number,error?:string};
+const dailyFeedUrl='/summaries/daily.xml';
 const db=openDB('personal-feed-reader',1,{upgrade(db){db.createObjectStore('library')}});
-function parse(xml:string,base:string,showDescription?:boolean){
+function parse(xml:string,base:string,feed:Feed){
   const doc=new DOMParser().parseFromString(xml,'application/xml');
   if(!['rss','RDF','feed'].includes(doc.documentElement.localName)||doc.querySelector('parsererror')) throw Error();
   const updated = Date.parse(doc.querySelector('lastBuildDate')?.textContent ?? '') || undefined;
@@ -18,7 +19,16 @@ function parse(xml:string,base:string,showDescription?:boolean){
       const link=new URL(raw.trim(),base);
       if(!['https:','http:'].includes(link.protocol)) return [];
       const date=Date.parse(node.querySelector('published,updated,pubDate')?.textContent||'')||0;
-      return [{title:node.querySelector('title')?.textContent?.trim()||link.href,link:link.href,date,description:showDescription ? node.querySelector('description,summary')?.textContent?.trim() : undefined}];
+      const source = feed.url === dailyFeedUrl
+        ? node.getElementsByTagNameNS('http://purl.org/dc/elements/1.1/', 'source')[0]?.textContent?.trim()
+        : undefined;
+      return [{
+        title:node.querySelector('title')?.textContent?.trim()||link.href,
+        link:link.href,
+        date,
+        source,
+        description:feed.showDescription ? node.querySelector('description,summary')?.textContent?.trim() : undefined,
+      }];
     }catch{return []}
   });
   return { items, updated };
@@ -39,7 +49,7 @@ function articleHash(url = '') {
 }
 
 function snapshotIsStale(feed: Section, now: number) {
-  const hours = feed.url === '/summaries/daily.xml' ? 14 : 2;
+  const hours = feed.url === dailyFeedUrl ? 14 : 2;
   return feed.updated !== undefined && now - feed.updated >= hours * 60 * 60 * 1000;
 }
 
@@ -49,8 +59,7 @@ function App(){
   const [view, setView] = useState(() => window.location.hash);
   const articleHeading = useRef<HTMLHeadingElement>(null);
   const feedHeading = useRef<HTMLHeadingElement>(null);
-  async function refresh(){
-    setBusy(true);setNotice('');
+  async function loadSnapshots(){
     let saved:Section[]=[];
     try{
       try{saved=(await (await db).get('library','sections'))||[];setSections(saved)}catch{}
@@ -62,7 +71,7 @@ function App(){
         try{
           const res=await fetch(f.url,{cache:'no-store',signal:AbortSignal.timeout(12000)});
           if(!res.ok) throw Error();
-          return {...f,...parse(await res.text(),res.url,f.showDescription)};
+          return {...f,...parse(await res.text(),res.url,f)};
         }catch{
           const cached = saved.find(s=>s.url===f.url);
           return {...f,items:cached?.items||[],updated:cached?.updated,error:'取得できませんでした'};
@@ -73,7 +82,7 @@ function App(){
     }catch{setNotice('購読設定を取得できませんでした。保存済みの記事があれば表示します。')}
     finally{setBusy(false)}
   }
-  useEffect(()=>{void refresh()},[]);
+  useEffect(()=>{void loadSnapshots()},[]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(timer);
@@ -98,14 +107,13 @@ function App(){
   const visibleFeeds = activeFeed ? [activeFeed] : sections;
   const showingArticles = view === articleHash() || view.startsWith('#articles/');
   const items = visibleFeeds
-    .flatMap(feed => feed.items.map(item => ({ ...item, source: feed.name })))
+    .flatMap(feed => feed.items.map(item => ({ ...item, source: item.source || feed.name })))
     .sort((a, b) => b.date - a.date);
 
   return (
     <main>
       <header className="page-header">
         <h1>読む棚</h1>
-        <button disabled={busy} onClick={refresh}>{busy ? '更新中…' : '更新'}</button>
       </header>
       <div className="reader" data-view={showingArticles ? 'articles' : 'feeds'}>
         <nav className="feed-pane" aria-labelledby="feeds-heading">

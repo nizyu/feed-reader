@@ -78,9 +78,13 @@ variable "feeds" {
 
 variable "recommendations" {
   type = object({
-    region           = optional(string, "us-east-1")
-    modelId          = optional(string, "us.openai.gpt-6-luna")
-    preferencePrompt = string
+    region                  = optional(string, "us-east-1")
+    modelId                 = optional(string, "us.openai.gpt-6-luna")
+    preferencePrompt        = string
+    selectionInstructions   = optional(string, "")
+    descriptionInstructions = optional(string, "")
+    maxCandidates           = optional(number, 50)
+    maxRecommendations      = optional(number, 3)
   })
   sensitive   = true
   default     = null
@@ -100,5 +104,13 @@ variable "recommendations" {
       trimspace(var.recommendations.preferencePrompt) != ""
     )
     error_message = "Specify a supported us-east-1 model and a nonempty preferencePrompt."
+  }
+
+  validation {
+    condition = var.recommendations == null ? true : alltrue([
+      for limit in [var.recommendations.maxCandidates, var.recommendations.maxRecommendations] :
+      limit >= 1 && limit <= 9007199254740991 && floor(limit) == limit
+    ])
+    error_message = "maxCandidates and maxRecommendations must be positive safe integers."
   }
 }

@@ -5,7 +5,7 @@ import { generateRecommendations, resolveRecommendationsConfig } from '../server
 const now = Date.parse('2026-12-15T10:00:00Z');
 const config = { modelId: 'openai.gpt-oss-20b-1:0', preferencePrompt: 'private test preference' };
 const articles = [
-  { title: 'IAM release', excerpt: 'IAM excerpt', url: 'https://example.test/iam', published: now - 1000 },
+  { title: 'IAM release', excerpt: 'IAM excerpt', url: 'https://example.test/iam', published: now - 1000, source: 'AWS & IAM' },
   { title: 'SLO tooling', excerpt: 'SLO excerpt', url: 'https://example.test/slo', published: now - 2000 },
 ];
 
@@ -39,8 +39,18 @@ test('defaults the region and model while requiring a preference prompt', () => 
     region: 'us-east-1',
     modelId: 'us.openai.gpt-6-luna',
     preferencePrompt: 'SRE',
+    selectionInstructions: '',
+    descriptionInstructions: '',
+    maxCandidates: 50,
+    maxRecommendations: 3,
   });
   assert.throws(() => resolveRecommendationsConfig({}), /preferencePrompt/);
+  assert.throws(() => resolveRecommendationsConfig({ ...config, descriptionInstructions: [] }), /must be strings/);
+  for (const key of ['maxCandidates', 'maxRecommendations']) {
+    for (const value of [0, -1, 1.5, '5', Number.MAX_SAFE_INTEGER + 1]) {
+      assert.throws(() => resolveRecommendationsConfig({ ...config, [key]: value }), new RegExp(key));
+    }
+  }
 });
 
 test('gpt-oss uses JSON first, preserves ranking and keeps preferences out of descriptions', async t => {
@@ -50,6 +60,9 @@ test('gpt-oss uses JSON first, preserves ranking and keeps preferences out of de
   const digest = await generateRecommendations({ articles, config, infer, now });
   assert.equal(digest.count, 2);
   assert.match(digest.xml, /SLO notes.*IAM notes/);
+  assert.match(digest.xml, /xmlns:dc="http:\/\/purl\.org\/dc\/elements\/1\.1\/"/);
+  assert.match(digest.xml, /<description>IAM notes<\/description><dc:source>AWS &amp; IAM<\/dc:source>/);
+  assert.equal(digest.xml.match(/<dc:source>/g)?.length, 1);
   assert.doesNotMatch(digest.xml, /private test preference|excluded reasoning/);
   const [selection, descriptions] = requests();
   for (const request of [selection, descriptions]) {
@@ -60,13 +73,17 @@ test('gpt-oss uses JSON first, preserves ranking and keeps preferences out of de
   assert.doesNotMatch(descriptions.messages[0].content[0].text, /private test preference/);
 });
 
-test('gpt-oss switches only the stage whose JSON fails validation', async t => {
+test('gpt-oss switches only the stage whose JSON fails validation and preserves its instructions', async t => {
   const { infer, requests } = stubInference(t,
     response('{"recommendations":[{"id":"99"}]}'),
     response('1'),
     response('{"recommendations":[{"id":"2","reason":"wrong article"}]}'),
     response('IAM notes'));
-  const digest = await generateRecommendations({ articles, config, infer, now });
+  const selectionInstructions = 'Prefer operational examples.\nDeprioritize product launches.';
+  const descriptionInstructions = 'Use a concise, neutral tone.';
+  const digest = await generateRecommendations({
+    articles, config: { ...config, selectionInstructions, descriptionInstructions }, infer, now,
+  });
   assert.equal(digest.count, 1);
   assert.match(digest.xml, /IAM notes/);
   assert.doesNotMatch(digest.xml, /wrong article/);
@@ -75,6 +92,15 @@ test('gpt-oss switches only the stage whose JSON fails validation', async t => {
   assert.match(selectionText.system[0].text, /NONE/);
   assert.match(descriptionsJson.system[0].text, /JSON/);
   assert.doesNotMatch(descriptionText.system[0].text, /JSON/);
+  for (const request of [selectionJson, selectionText]) {
+    assert.ok(request.system[0].text.includes(selectionInstructions));
+    assert.ok(!JSON.stringify(request).includes(descriptionInstructions));
+  }
+  for (const request of [descriptionsJson, descriptionText]) {
+    assert.ok(request.system[0].text.includes(descriptionInstructions));
+    assert.ok(!JSON.stringify(request).includes('Prefer operational examples.'));
+    assert.ok(!JSON.stringify(request).includes(config.preferencePrompt));
+  }
   assert.deepEqual(Object.keys(JSON.parse(descriptionText.messages[0].content[0].text)), ['title', 'excerpt']);
 });
 
@@ -84,6 +110,42 @@ test('an empty JSON selection skips description generation', async t => {
   assert.equal(digest.count, 0);
   assert.doesNotMatch(digest.xml, /<item>/);
   assert.equal(requests().length, 1);
+});
+
+test('the configured candidate limit keeps the newest articles and both output formats enforce the selection limit', async t => {
+  const { infer, requests } = stubInference(t,
+    response('{"recommendations":[{"id":"1"},{"id":"2"}]}'),
+    response('1,2'),
+    response('1,2'));
+  await assert.rejects(generateRecommendations({
+    articles: [{ ...articles[0], title: 'older article', published: now - 3000, url: 'https://example.test/older' }, ...articles],
+    config: { ...config, maxCandidates: 2, maxRecommendations: 1 },
+    infer,
+    now,
+  }), /Expected at most 1/);
+  for (const request of requests()) {
+    assert.match(request.system[0].text, /0〜1件/);
+    const { candidates } = JSON.parse(request.messages[0].content[0].text);
+    assert.deepEqual(candidates.map(article => article.title), ['IAM release', 'SLO tooling']);
+  }
+});
+
+test('the text fallback can select more than three articles when configured', async t => {
+  const input = Array.from({ length: 4 }, (_, index) => ({
+    ...articles[0], url: `https://example.test/${index}`, published: now - index,
+  }));
+  const descriptions = input.map((_, index) => ({ id: String(index + 1), reason: 'Article notes' }));
+  const { infer, requests } = stubInference(t,
+    response('not JSON'),
+    response('4,3,2,1'),
+    response(JSON.stringify({ recommendations: descriptions })));
+  const digest = await generateRecommendations({
+    articles: input, config: { ...config, maxRecommendations: 5 }, infer, now,
+  });
+  assert.equal(digest.count, 4);
+  const [selectionJson, selectionText] = requests();
+  assert.match(selectionJson.system[0].text, /0〜4件/);
+  assert.match(selectionText.system[0].text, /0〜4件/);
 });
 
 test('old and future articles are ignored and duplicate URLs appear once', async t => {

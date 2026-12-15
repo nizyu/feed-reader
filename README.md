@@ -24,7 +24,7 @@ npm run feeds:refresh
 npm run dev
 ```
 
-`config.yaml` の `feeds` に購読先を指定します。収集済みのRSSは `work/data/feeds/` に置かれ、取得に失敗したフィードは前回分を表示します。画面の「更新」は保存済みRSSを読み直します。PWAの動作は `npm run build:web && npm run preview` で確認できます。
+`config.yaml` の `feeds` に購読先を指定します。収集済みのRSSは `work/data/feeds/` に置かれ、取得に失敗したフィードは前回分を表示します。生成後に画面を再読み込みすると、保存済みRSSを取得できます。PWAの動作は `npm run build:web && npm run preview` で確認できます。
 
 AIダイジェストも試す場合は `recommendations.preferencePrompt` を編集し、Bedrockを呼び出せるAWS認証情報で `npm run recommend` を実行します。ダイジェストは `work/data/daily.xml` に保存されます。`npm run dev:recommend` で収集、生成、開発サーバーの起動をまとめて実行できます。
 
@@ -73,6 +73,14 @@ npm run feeds:refresh
 | `recommendations.region` | `us-east-1` |
 | `recommendations.modelId` | `us.openai.gpt-6-luna` |
 | `recommendations.preferencePrompt` | ダイジェストを有効にする場合に必須。既定値なし |
+| `recommendations.maxCandidates` | 省略可。既定値は `50`。直近24時間の重複を除いた記事から、新しい順にAIへ渡す候補数の上限 |
+| `recommendations.maxRecommendations` | 省略可。既定値は `3`。ダイジェストで選ぶ記事数の上限 |
+| `recommendations.selectionInstructions` | 省略可。既定値は空。記事選定に使う追加の優先順位や判断基準 |
+| `recommendations.descriptionInstructions` | 省略可。既定値は空。公開用の紹介文の文体や着眼点 |
+
+追加指示はYAMLの `|-` で複数行にできます。選定時には好みと選定基準を、紹介文の生成時には記事タイトル・概要と紹介文向けの指示を使います。紹介文は公開RSSに含まれるため、`descriptionInstructions` には公開可能な内容を書いてください。件数の上限、候補ID、応答形式はアプリ側で検証します。
+
+件数の上限は正の整数で指定します。選定に渡す候補が `maxRecommendations` より少ない場合は、その候補数が選出の上限になります。候補数や選出数を増やすと、Bedrockに渡す入力や生成する紹介文が増えます。
 | `outputBucket` | ローカルでは不要。TerraformがLambda用の非公開設定に配信用バケット名を設定 |
 
 ## テスト
@@ -162,7 +170,7 @@ Lambda@Edgeを使う場合は、CloudFrontと同一アカウントの `us-east-1
 ### 更新と公開範囲
 
 - 通常フィードは日本時間の毎時00分に収集します。設定から削除した購読先のRSSは次回の収集時に削除されます。
-- ダイジェストは日本時間の07:05と19:05に、直近24時間の記事から最大3件を選びます。公開用の説明は、選ばれた記事の情報だけを使って生成します。
+- ダイジェストは日本時間の07:05と19:05に、直近24時間の記事から既定で最大50件を候補とし、最大3件を選びます。公開用の説明は、選ばれた記事の情報だけを使って生成します。
 - 通常フィードが2時間、ダイジェストが14時間更新されなければ、画面に「前回分」と表示します。初回のスケジュールを待たずに確認する場合は、収集Lambda、ダイジェストLambdaの順にテスト実行できます。
 - Terraformは各Lambdaに必要な設定を非公開S3へ書き出し、配信用バケットをAWS用設定の `outputBucket` に入れます。アプリ独自のLambda環境変数は `READER_CONFIG_URI` だけです。公開する購読一覧には表示名と生成済みRSSのパスを載せます。CloudFrontから `private/` は読み取れません。
 - クロスリージョン推論を使う場合、Terraformを実行するロールには `bedrock:GetInferenceProfile` が必要です。AWS Marketplace経由のモデルはアカウント側で初回利用を済ませます。[Bedrockのモデルアクセス](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)

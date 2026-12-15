@@ -13,7 +13,7 @@ main {
   padding: clamp(16px, 4vw, 52px);
 }
 
-.page-header, .articles-header {
+.articles-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -33,16 +33,6 @@ h1 {
 
 h2 { font-size: 1.25rem; margin: 0; overflow-wrap: anywhere; }
 small { color: #49665a; white-space: nowrap; }
-
-button {
-  font: inherit;
-  color: inherit;
-  padding: 7px 14px;
-  border: 1px solid;
-  border-radius: 6px;
-  background: transparent;
-  cursor: pointer;
-}
 
 .reader {
   display: grid;
