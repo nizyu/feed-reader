@@ -7,22 +7,29 @@ export function isSnapshotKey(key) {
 export async function refreshSnapshots({ feeds, previous, publish, extractors = new Map(), now = Date.now() }) {
   const snapshot = {};
   let failed = 0;
+  let extractionFailed = 0;
   const remote = feeds.filter(feed => /^https?:\/\//i.test(feed.url));
   const results = await Promise.allSettled(remote.map(feed => collectFeed(feed, extractors.get(feed.id))));
   for (const [index, feed] of remote.entries()) {
     const result = results[index];
+    let candidates;
     if (result.status === 'rejected') {
       failed++;
-      console.warn('Feed refresh failed', { id: feed.id });
-      if (previous[feed.path]) snapshot[feed.path] = previous[feed.path];
-      continue;
+      console.warn('Feed retrieval or parsing failed', { id: feed.id });
+    } else {
+      const { articles } = result.value;
+      candidates = result.value.candidates;
+      if (candidates === undefined) {
+        extractionFailed++;
+        console.warn('Digest candidate extraction failed', { id: feed.id });
+      }
+      const items = articles.map(({ title, url, published }) => ({
+        title, link: url, ...(published === null ? {} : { pubDate: new Date(published).toUTCString() }),
+      }));
+      await publish(feed.path.slice(1), rss(feed.name, items, now));
     }
-    const { articles, candidates } = result.value;
-    const items = articles.map(({ title, url, published }) => ({
-      title, link: url, ...(published === null ? {} : { pubDate: new Date(published).toUTCString() }),
-    }));
-    await publish(feed.path.slice(1), rss(feed.name, items, now));
-    snapshot[feed.path] = candidates;
+    const available = candidates ?? previous[feed.path];
+    if (available) snapshot[feed.path] = available;
   }
-  return { snapshot, failed };
+  return { snapshot, failed, extractionFailed };
 }

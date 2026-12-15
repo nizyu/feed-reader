@@ -1,0 +1,36 @@
+{
+  "feeds": [
+    {
+      "id": "configured",
+      "name": "設定済みフィード",
+      "url": "https://example.test/configured?token=private",
+      "digestFilterDescription": " 運用事例を優先します。\n障害対応の記事も含めます。 "
+    },
+    {
+      "id": "blank",
+      "name": "空欄のフィード",
+      "url": "https://example.test/blank",
+      "digestFilterDescription": " "
+    },
+    {
+      "id": "standard",
+      "name": "標準フィード",
+      "url": "https://example.test/standard"
+    }
+  ],
+  "publicFeeds": [
+    {
+      "name": "設定済みフィード",
+      "url": "/feeds/configured.xml",
+      "digestFilterDescription": "運用事例を優先します。\n障害対応の記事も含めます。"
+    },
+    {
+      "name": "空欄のフィード",
+      "url": "/feeds/blank.xml"
+    },
+    {
+      "name": "標準フィード",
+      "url": "/feeds/standard.xml"
+    }
+  ]
+}

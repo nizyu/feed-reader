@@ -25,7 +25,7 @@ export async function collectSnapshots(extractors) {
   const Bucket = requireOutputBucket(config);
   const feeds = normalizeFeeds(config.feeds);
   const previous = await readS3Json(s3, Bucket, snapshotKey);
-  const { snapshot, failed } = await refreshSnapshots({
+  const { snapshot, failed, extractionFailed } = await refreshSnapshots({
     feeds, previous, extractors,
     publish: (Key, Body) => s3.send(new PutObjectCommand({
       Bucket, Key, Body, ContentType: 'application/rss+xml; charset=utf-8', CacheControl: 'no-cache',
@@ -35,7 +35,7 @@ export async function collectSnapshots(extractors) {
   await s3.send(new PutObjectCommand({
     Bucket, Key: snapshotKey, Body: JSON.stringify(snapshot), ContentType: 'application/json',
   }));
-  console.log('Feed snapshots published', { failed });
+  console.log('Feed snapshots published', { failed, extractionFailed });
   const externalCount = feeds.filter(feed => /^https?:\/\//i.test(feed.url)).length;
   if (externalCount && failed === externalCount) throw new Error('Could not refresh any external feeds.');
 }

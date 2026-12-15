@@ -27,6 +27,8 @@ npm run dev
 
 `config.yaml` の `feeds` に購読先を指定します。収集済みのRSSは `work/data/feeds/` に置かれ、取得に失敗したフィードは前回分を表示します。生成後に画面を再読み込みすると、保存済みRSSを取得できます。PWAの動作は `npm run build:web && npm run preview` で確認できます。
 
+PWAは起動に必要なファイルをブラウザーにキャッシュします。購読一覧や記事の読み込みには接続が必要です。
+
 AIダイジェストも試す場合は `recommendations.preferencePrompt` を編集し、Bedrockを呼び出せるAWS認証情報で `npm run recommend` を実行します。ダイジェストは `work/data/daily.xml` に保存されます。`npm run dev:recommend` で収集、生成、開発サーバーの起動をまとめて実行できます。
 
 ### Bedrockがアクセスを拒否する場合
@@ -118,7 +120,7 @@ feeds:
 
 専用コードは `<feed-id>/extract.mjs` の名前で置き、`extract({ entries, url })` を名前付きでエクスポートします。入力の `entries` はRSS・Atomの解析済み項目で、名前空間プレフィックスを除去しています。`link` は配列、属性は `@_` 付き、属性のある要素のテキストは `#text` で参照できます。`url` はリダイレクト先を含む取得後のフィードURLです。非同期の抽出関数も使えます。
 
-戻り値は候補の配列です。各候補にはリンクの `url`、`title`、`excerpt`、公開日時の `published`（UNIX時刻のミリ秒、または不明なら `null`）を含めます。日付不明の候補はダイジェストの対象外です。同じリンクを持つ複数の更新を残す場合は、それぞれにフィード内で安定した `entryKey` を付けます。省略するとリンクで重複排除します。フィード名は購読設定から入ります。専用コードが未登録なら標準の抽出処理を使い、登録済みのコードで抽出に失敗した場合はそのフィードの前回分を保持します。
+戻り値は候補の配列です。各候補にはリンクの `url`、`title`、`excerpt`、公開日時の `published`（UNIX時刻のミリ秒、または不明なら `null`）を含めます。日付不明の候補はダイジェストの対象外です。同じリンクを持つ複数の更新を残す場合は、それぞれにフィード内で安定した `entryKey` を付けます。省略するとリンクで重複排除します。フィード名は購読設定から入ります。専用コードが未登録なら標準の抽出処理を使います。専用コードでの抽出だけが失敗した場合、通常一覧は更新し、AI候補はそのフィードの前回分を保持します。
 
 ```sh
 export FEED_EXTRACTORS_DIR=/path/to/deploy-repository/extractors
@@ -131,6 +133,15 @@ npm run build:collector
 ## テスト
 
 `npm test` で、推薦のJSON検証と代替出力、設定ファイルの読み込み、フィード収集と失敗時の保持を確認できます。テストはAWSや外部フィードに接続しません。
+
+公開用の `feeds.json` は、ローカルとTerraformで同じ [テストデータ](test/fixtures/public-feeds.json) を使って検証します。AWS側のテストにはモックプロバイダーを使います。
+
+```sh
+npm run work:init
+npm run build
+terraform -chdir=infra init -backend=false
+terraform -chdir=infra test
+```
 
 ## AWSへデプロイ
 
