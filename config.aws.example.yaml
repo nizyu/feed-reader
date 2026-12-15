@@ -1,0 +1,29 @@
+# AWSデプロイ用。デプロイ用リポジトリのルートに config.yaml としてコピーします。
+# config.yaml と Terraform の state・保存した plan は非公開で管理します。
+#
+# Terraform が設定を非公開S3上の2つのJSONに分けます。
+# 各Lambdaの READER_CONFIG_URI には、そのLambda用の S3 URI が設定されます。
+# outputBucket は Terraform が生成するJSONに配信用バケット名として追加します。
+feeds:
+  # id は公開RSSのURLに使われます。同じ購読先には同じIDを使います。
+  - id: zenn
+    # name は購読一覧に公開されます。
+    name: Zenn
+    # url は非公開設定から収集Lambdaが読みます。AWS用には絶対URLを指定します。
+    url: https://zenn.dev/feed
+
+# AWSでAIダイジェストを使わない場合は、このセクションを削除します。
+recommendations:
+  region: us-east-1
+  # Model options for us-east-1:
+  # us.openai.gpt-6-luna          GPT-6 Luna
+  # openai.gpt-oss-20b-1:0        gpt-oss-20b
+  # openai.gpt-oss-120b-1:0       gpt-oss-120b
+  # us.amazon.nova-2-lite-v1:0    Nova 2 Lite
+  # us.amazon.ergo-1.0           Amazon Ergo 1.0
+  # us.anthropic.claude-haiku-5-5 Claude Haiku 5.5
+  modelId: us.openai.gpt-6-luna
+  # Private preferences used only in the selection request.
+  preferencePrompt: |-
+    現在の関心: AWS上で運用する小規模アプリの運用負荷を下げたい。
+    優先する話題: Lambda、CloudFront、Terraformの実装や運用事例。

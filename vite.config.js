@@ -1,5 +1,7 @@
-import { readFile } from 'node:fs/promises';
-import { defineConfig } from 'vite';
+import { readFile, realpath } from 'node:fs/promises';
+import { isAbsolute, relative, resolve } from 'node:path';
+import { defineConfig, normalizePath } from 'vite';
+import { configUri } from './server/reader-config.mjs';
 import { isSnapshotKey } from './server/snapshots.mjs';
 import { dailyFeed, dailyUrl, loadFeeds, publishedFeeds } from './server/feed-config.mjs';
 
@@ -30,13 +32,33 @@ async function serveSnapshots(req, res, next) {
   }
 }
 
-export default defineConfig({
-  server: {
-    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.reader/**'] },
-  },
-  plugins: [{
-    name: 'local-feed-snapshots',
-    configureServer(server) { server.middlewares.use(serveSnapshots); },
-    configurePreviewServer(server) { server.middlewares.use(serveSnapshots); },
-  }],
+function inside(directory, file) {
+  const path = relative(directory, file);
+  return path === '' || (!isAbsolute(path) && path !== '..' && !path.startsWith('../'));
+}
+
+export default defineConfig(async () => {
+  const deny = ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.reader/**', '**/config.yaml'];
+  if (!configUri.startsWith('s3://')) {
+    const configured = resolve(configUri);
+    const actual = await realpath(configured).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+      return configured;
+    });
+    for (const file of new Set([configured, actual])) {
+      if (['public', 'dist'].some(dir => inside(resolve(dir), file))) {
+        throw new Error('Keep the reader configuration outside public/ and dist/.');
+      }
+      deny.push(normalizePath(file).replace(/([*?{}()!+@\[\]])/g, '\\$1'));
+    }
+  }
+
+  return {
+    server: { fs: { deny } },
+    plugins: [{
+      name: 'local-feed-snapshots',
+      configureServer(server) { server.middlewares.use(serveSnapshots); },
+      configurePreviewServer(server) { server.middlewares.use(serveSnapshots); },
+    }],
+  };
 });
