@@ -1,4 +1,5 @@
-import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
+import { sendRecommendationRequest } from './bedrock-recommendations.mjs';
+import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { dailyUrl, snapshotKey } from './feed-config.mjs';
 import { readReaderConfig, requireOutputBucket } from './reader-config.mjs';
@@ -16,9 +17,7 @@ export async function handler() {
     const snapshot = await readS3Json(s3, Bucket, snapshotKey);
     const articles = Object.values(snapshot).flat();
     const { xml, count } = await generateRecommendations({
-      config, articles, converse: request => bedrock.send(new ConverseCommand(request), {
-        abortSignal: AbortSignal.timeout(150_000),
-      }),
+      config, articles, infer: request => sendRecommendationRequest(bedrock, request),
     });
     await s3.send(new PutObjectCommand({
       Bucket,
