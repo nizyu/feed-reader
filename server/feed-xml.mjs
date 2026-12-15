@@ -44,8 +44,11 @@ export async function collectFeed(feed) {
 
 
 export function rss(title, items, updatedAt) {
+  const namespaces = items.some(item => item['dc:source'])
+    ? { '@_xmlns:dc': 'http://purl.org/dc/elements/1.1/' }
+    : {};
   return new XMLBuilder({ ignoreAttributes: false }).build({
-    rss: { '@_version': '2.0', channel: {
+    rss: { '@_version': '2.0', ...namespaces, channel: {
       title, link: '/', description: title,
       lastBuildDate: new Date(updatedAt).toUTCString(), item: items,
     } },

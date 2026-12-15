@@ -25,7 +25,18 @@ recommendations:
   # us.anthropic.claude-haiku-5-5 Claude Haiku 5.5
   # 省略時のモデルは us.openai.gpt-6-luna です。
   # modelId: us.openai.gpt-6-luna
+  # 任意。AIの選定に渡す候補数の上限です。正の整数で、既定値は50です。
+  # maxCandidates: 50
+  # 任意。ダイジェストで選ぶ記事数の上限です。正の整数で、既定値は3です。
+  # maxRecommendations: 3
   # 必須。記事の選定時にだけ使う好みです。
   preferencePrompt: |-
     現在の関心: AWS上で運用する小規模アプリの運用負荷を下げたい。
     優先する話題: Lambda、CloudFront、Terraformの実装や運用事例。
+  # 任意。選定基準や優先順位を追加します。既定値は空です。
+  # selectionInstructions: |-
+  #   障害対応や運用改善に応用できる記事を優先する。
+  #   製品発表は、運用への影響が具体的に分かる場合に選ぶ。
+  # 任意。公開用の紹介文の文体や着眼点を調整します。既定値は空です。
+  # descriptionInstructions: |-
+  #   記事を読むと何が分かるかを、SRE向けに日本語の短い一文で書く。

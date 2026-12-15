@@ -6,13 +6,33 @@ import { test } from 'node:test';
 import { normalizeFeeds, publishedFeeds } from '../server/feed-config.mjs';
 import { readReaderConfig, requireOutputBucket } from '../server/reader-config.mjs';
 
-test('loads local YAML and preserves a multiline preference prompt', async t => {
+test('loads local YAML and preserves multiline recommendation prompts', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'reader-config-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const uri = join(directory, 'config.yaml');
-  await writeFile(uri, 'feeds: []\nrecommendations:\n  preferencePrompt: |-\n    IAM\n    SRE\n');
+  await writeFile(uri, `feeds: []
+recommendations:
+  maxCandidates: 80
+  maxRecommendations: 5
+  preferencePrompt: |-
+    IAM
+    SRE
+  selectionInstructions: |-
+    Prioritize incidents.
+    Skip release announcements.
+  descriptionInstructions: |-
+    Use a neutral tone.
+    Explain what the article covers.
+`);
   assert.deepEqual(await readReaderConfig({ uri }), {
-    feeds: [], recommendations: { preferencePrompt: 'IAM\nSRE' },
+    feeds: [],
+    recommendations: {
+      maxCandidates: 80,
+      maxRecommendations: 5,
+      preferencePrompt: 'IAM\nSRE',
+      selectionInstructions: 'Prioritize incidents.\nSkip release announcements.',
+      descriptionInstructions: 'Use a neutral tone.\nExplain what the article covers.',
+    },
   });
 });
 
