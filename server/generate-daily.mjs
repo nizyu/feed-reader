@@ -1,10 +1,11 @@
+import { sendRecommendationRequest } from './bedrock-recommendations.mjs';
 import { join } from 'node:path';
 import { dailyFile, dataDirectory } from '../work-paths.mjs';
 import { readReaderConfig } from './reader-config.mjs';
 import { snapshotKey } from './feed-config.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
+import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
 import { generateRecommendations, resolveRecommendationsConfig } from './recommendations.mjs';
 
 const snapshotPath = join(dataDirectory, snapshotKey);
@@ -17,12 +18,10 @@ try {
   operation = 'read feed snapshots';
   const snapshot = await readFile(snapshotPath, 'utf8');
   const articles = Object.values(JSON.parse(snapshot)).flat();
-  operation = `call Bedrock Converse (${config.modelId}, ${config.region})`;
+  operation = `call Bedrock (${config.modelId}, ${config.region})`;
   client = new BedrockRuntimeClient({ region: config.region });
   const { xml, count } = await generateRecommendations({
-    config, articles, converse: request => client.send(new ConverseCommand(request), {
-      abortSignal: AbortSignal.timeout(150_000),
-    }),
+    config, articles, infer: request => sendRecommendationRequest(client, request),
   });
   operation = 'write digest';
   const temporary = `${dailyFile}.${randomUUID()}.tmp`;
