@@ -153,15 +153,9 @@ terraform -chdir=work/infra output -raw url
 
 `work/infra/` の設定とstateはGit管理外です。既にデプロイした環境を移す場合は、既存のstateとバックエンドを引き継いでください。YAML、state、保存したplanは非公開で管理します。
 
-### Terraformモジュールの既定値
+### Terraformモジュールのリファレンス
 
-| 入力 | 既定値・省略時の動作 |
-| --- | --- |
-| `name_prefix` | `personal-feed-reader` |
-| `site_directory` / `feed_collector_directory` / `archive_output_directory` / `feeds` | 必須。上の例では `work/artifact/` の各ディレクトリを使用 |
-| `recommendations` / `recommendations_directory` | `null`。ダイジェストを有効にする場合は両方を指定 |
-| `viewer_request_lambda_arn` | `null`。CloudFrontの閲覧時フックは省略され、配信物は公開 |
-| `acm_certificate_arn` / `cloudfront_aliases` | `null` / `[]`。既定のCloudFrontドメインと証明書を使用 |
+作成するリソース、プロバイダー要件、入力の既定値、出力は[モジュールREADME](infra/README.md)を参照してください。
 
 Lambda@Edgeを使う場合は、CloudFrontと同一アカウントの `us-east-1` にある発行済みバージョンARNを指定します。独自ドメインには `us-east-1` の発行済みACM証明書を使い、モジュールの `cloudfront_domain_name` と `cloudfront_hosted_zone_id` をDNSレコードの設定に使えます。
 

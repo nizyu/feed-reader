@@ -1,0 +1,14 @@
+formatter: markdown table
+
+sections:
+  show:
+    - requirements
+    - providers
+    - resources
+    - data-sources
+    - inputs
+    - outputs
+
+output:
+  file: README.md
+  mode: inject
