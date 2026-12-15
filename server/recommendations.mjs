@@ -1,4 +1,5 @@
 import { rss } from './feed-xml.mjs';
+import { buildCandidates } from './recommendation-candidates.mjs';
 
 const gptOss20b = 'openai.gpt-oss-20b-1:0';
 const completedStops = ['end_turn', 'stop_sequence', undefined];
@@ -235,14 +236,7 @@ async function describeArticles(infer, config, selected) {
 
 export async function generateRecommendations({ articles, config, infer, now = Date.now() }) {
   config = resolveRecommendationsConfig(config);
-  const unique = new Map();
-  for (const article of articles.filter(item => item.published >= now - 86_400_000 && item.published <= now)
-    .sort((a, b) => b.published - a.published)) {
-    const key = article.entryKey ?? article.url;
-    if (!unique.has(key)) unique.set(key, article);
-  }
-  const candidates = [...unique.values()].slice(0, config.maxCandidates)
-    .map((article, index) => ({ ...article, id: String(index + 1) }));
+  const candidates = buildCandidates(articles, { now, maxCandidates: config.maxCandidates });
 
   const selected = candidates.length ? await chooseArticles(infer, config, candidates) : [];
   const descriptions = await describeArticles(infer, config, selected);

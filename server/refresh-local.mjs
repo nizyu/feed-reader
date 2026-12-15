@@ -20,11 +20,11 @@ async function publish(key, contents) {
 }
 const feeds = await loadFeeds();
 const extractors = await loadExtractors();
-const { snapshot, failed } = await refreshSnapshots({ feeds, previous, publish, extractors });
+const { snapshot, failed, extractionFailed } = await refreshSnapshots({ feeds, previous, publish, extractors });
 const active = new Set(feeds.map(feed => feed.path.slice(1)));
 for (const file of await readdir(directory + '/feeds')) {
   const key = 'feeds/' + file;
   if (isSnapshotKey(key) && !active.has(key)) await rm(directory + '/' + key);
 }
 await publish(snapshotKey, JSON.stringify(snapshot));
-console.log('Feed snapshots published', { failed });
+console.log('Feed snapshots published', { failed, extractionFailed });

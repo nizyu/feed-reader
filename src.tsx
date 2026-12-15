@@ -1,12 +1,10 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {openDB} from 'idb';
 
 type Feed={showDescription?:boolean,digestFilterDescription?:string,name:string,url:string};
 type Item={description?:string,source?:string,title:string,link:string,date:number};
 type Section=Feed & {items:Item[],updated?:number,error?:string};
 const dailyFeedUrl='/summaries/daily.xml';
-const db=openDB('personal-feed-reader',1,{upgrade(db){db.createObjectStore('library')}});
 function parse(xml:string,base:string,feed:Feed){
   const doc=new DOMParser().parseFromString(xml,'application/xml');
   if(!['rss','RDF','feed'].includes(doc.documentElement.localName)||doc.querySelector('parsererror')) throw Error();
@@ -60,9 +58,7 @@ function App(){
   const articleHeading = useRef<HTMLHeadingElement>(null);
   const feedHeading = useRef<HTMLHeadingElement>(null);
   async function loadSnapshots(){
-    let saved:Section[]=[];
     try{
-      try{saved=(await (await db).get('library','sections'))||[];setSections(saved)}catch{}
       const cfg=await fetch('/feeds.json',{cache:'no-store',signal:AbortSignal.timeout(12000)});
       if(!cfg.ok) throw Error();
       const feeds:Feed[]=await cfg.json();
@@ -73,13 +69,11 @@ function App(){
           if(!res.ok) throw Error();
           return {...f,...parse(await res.text(),res.url,f)};
         }catch{
-          const cached = saved.find(s=>s.url===f.url);
-          return {...f,items:cached?.items||[],updated:cached?.updated,error:'取得できませんでした'};
+          return {...f,items:[],error:'取得できませんでした'};
         }
       }));
       setSections(result);
-      try{await (await db).put('library',result,'sections')}catch{setNotice('この端末に一覧を保存できませんでした。')}
-    }catch{setNotice('購読設定を取得できませんでした。保存済みの記事があれば表示します。')}
+    }catch{setNotice('購読設定を取得できませんでした。接続を確認して再読み込みしてください。')}
     finally{setBusy(false)}
   }
   useEffect(()=>{void loadSnapshots()},[]);

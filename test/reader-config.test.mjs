@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -58,26 +58,16 @@ test('invalid configuration is rejected without disclosing its contents', async 
   assert.throws(() => requireOutputBucket({}), /outputBucket/);
 });
 
-test('the public feed list includes optional filter descriptions alongside generated paths', () => {
-  const source = {
-    id: 'aws',
-    name: 'AWS',
-    url: 'https://example.test/feed?token=private',
-    digestFilterDescription: ' 運用に関する記事を対象にします。\n障害対応の事例を含めます。 ',
-  };
-  const feeds = normalizeFeeds([
-    source,
-    { name: 'Local', url: '/sample.xml', digestFilterDescription: ' ' },
-    { name: 'Example', url: '/example.xml' },
-  ]);
-  assert.deepEqual(publishedFeeds(feeds), [
-    {
-      name: 'AWS', url: '/feeds/aws.xml',
-      digestFilterDescription: '運用に関する記事を対象にします。\n障害対応の事例を含めます。',
-    },
-    { name: 'Local', url: '/sample.xml' },
-    { name: 'Example', url: '/example.xml' },
-  ]);
+test('the local public feed list matches the shared deployment contract', async () => {
+  const fixture = new URL('./fixtures/public-feeds.json', import.meta.url);
+  const { feeds, publicFeeds } = JSON.parse(await readFile(fixture, 'utf8'));
+  assert.deepEqual(publishedFeeds(normalizeFeeds(feeds)), publicFeeds);
+});
+
+test('local feed paths are preserved and invalid feed configuration is rejected', () => {
+  const local = { name: 'Local', url: '/sample.xml' };
+  assert.deepEqual(publishedFeeds(normalizeFeeds([local])), [local]);
+  const source = { id: 'aws', name: 'AWS', url: 'https://example.test/feed' };
   assert.throws(() => normalizeFeeds([{ ...source, digestFilterDescription: [] }]), /must be a string/);
   assert.throws(() => normalizeFeeds([source, source]), /must be unique/);
   assert.throws(() => normalizeFeeds([{ name: 'Private', url: '/private/config/feeds.json' }]), /same-origin file/);

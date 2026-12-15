@@ -53,19 +53,24 @@ export async function collectFeed(feed, extract) {
     }
   }
   if (extract === undefined) return { articles, candidates: articles };
-  const result = await extract({ entries: entries ?? [], url: response.url });
-  if (!Array.isArray(result)) throw new Error('Feed extractor must return an array');
-  const candidates = result.map(entry => {
-    if (typeof entry?.url !== 'string' || !entry.url.trim() ||
-      typeof entry.title !== 'string' || !text(entry.title) ||
-      typeof entry.excerpt !== 'string' ||
-      (entry.published !== null && !Number.isFinite(entry.published)) ||
-      (entry.entryKey !== undefined && (typeof entry.entryKey !== 'string' || !entry.entryKey.trim()))) {
-      throw new Error('Invalid candidate returned by feed extractor');
-    }
-    return normalizeArticle(entry, feed, response.url);
-  });
-  return { articles, candidates };
+  try {
+    const result = await extract({ entries: entries ?? [], url: response.url });
+    if (!Array.isArray(result)) throw new Error('Feed extractor must return an array');
+    const candidates = result.map(entry => {
+      if (typeof entry?.url !== 'string' || !entry.url.trim() ||
+        typeof entry.title !== 'string' || !text(entry.title) ||
+        typeof entry.excerpt !== 'string' ||
+        (entry.published !== null && !Number.isFinite(entry.published)) ||
+        (entry.entryKey !== undefined && (typeof entry.entryKey !== 'string' || !entry.entryKey.trim()))) {
+        throw new Error('Invalid candidate returned by feed extractor');
+      }
+      return normalizeArticle(entry, feed, response.url);
+    });
+    return { articles, candidates };
+  } catch {
+    // Standard articles are still usable when only the AI extractor fails.
+    return { articles, candidates: undefined };
+  }
 }
 
 
