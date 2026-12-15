@@ -60,6 +60,14 @@ a { color: inherit; overflow-wrap: anywhere; }
 .feed-list a[aria-current] { background: #dce8db; font-weight: 650; }
 .back-to-feeds { display: none; }
 .articles-header { padding-bottom: 12px; }
+.digest-filter {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-left: 3px solid #b7c4b9;
+  background: #e8ede2;
+}
+.digest-filter h3 { margin: 0 0 4px; font-size: 1rem; }
+.digest-filter p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 article { padding: 18px 0; border-top: 1px solid #b7c4b9; }
 article .article-title { display: block; font-size: 1.13rem; font-weight: 650; text-decoration: none; }
 article a:hover { text-decoration: underline; }

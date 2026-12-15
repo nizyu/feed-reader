@@ -11,7 +11,22 @@ function text(value) {
   return String(value?.['#text'] ?? value ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-export async function collectFeed(feed) {
+function normalizeArticle({ entryKey, url, title, published, excerpt }, feed, base) {
+  const link = new URL(url, base);
+  if (!['http:', 'https:'].includes(link.protocol) || link.username || link.password) {
+    throw new Error('Invalid article link');
+  }
+  return {
+    entryKey: entryKey === undefined ? link.href : JSON.stringify([feed.id, entryKey.trim()]),
+    url: link.href,
+    title: text(title).slice(0, 240),
+    published,
+    source: feed.name,
+    excerpt: text(excerpt).slice(0, 500),
+  };
+}
+
+export async function collectFeed(feed, extract) {
   const response = await fetchFeed(feed.url);
   const xml = response.body.toString('utf8');
   if (/<!DOCTYPE/i.test(xml) || XMLValidator.validate(xml) !== true) {
@@ -26,20 +41,31 @@ export async function collectFeed(feed) {
     const published = Date.parse(text(entry.pubDate ?? entry.published ?? entry.updated ?? entry.date));
     const link = entry.link?.find(value => !value?.['@_rel'] || value['@_rel'] === 'alternate');
     const raw = link?.['@_href'] ?? text(link);
-    const title = text(entry.title).slice(0, 240);
+    const title = text(entry.title);
     if (!raw || !title) continue;
     try {
-      const url = new URL(raw, response.url);
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) continue;
-      articles.push({
-        url: url.href, title, published: Number.isFinite(published) ? published : null, source: feed.name,
-        excerpt: text(entry.description ?? entry.summary ?? entry.content).slice(0, 500),
-      });
+      articles.push(normalizeArticle({
+        url: raw, title, published: Number.isFinite(published) ? published : null,
+        excerpt: entry.description ?? entry.summary ?? entry.content,
+      }, feed, response.url));
     } catch {
       continue;
     }
   }
-  return articles;
+  if (extract === undefined) return { articles, candidates: articles };
+  const result = await extract({ entries: entries ?? [], url: response.url });
+  if (!Array.isArray(result)) throw new Error('Feed extractor must return an array');
+  const candidates = result.map(entry => {
+    if (typeof entry?.url !== 'string' || !entry.url.trim() ||
+      typeof entry.title !== 'string' || !text(entry.title) ||
+      typeof entry.excerpt !== 'string' ||
+      (entry.published !== null && !Number.isFinite(entry.published)) ||
+      (entry.entryKey !== undefined && (typeof entry.entryKey !== 'string' || !entry.entryKey.trim()))) {
+      throw new Error('Invalid candidate returned by feed extractor');
+    }
+    return normalizeArticle(entry, feed, response.url);
+  });
+  return { articles, candidates };
 }
 
 

@@ -41,7 +41,7 @@ test('defaults the region and model while requiring a preference prompt', () => 
     preferencePrompt: 'SRE',
     selectionInstructions: '',
     descriptionInstructions: '',
-    maxCandidates: 50,
+    maxCandidates: 100,
     maxRecommendations: 3,
   });
   assert.throws(() => resolveRecommendationsConfig({}), /preferencePrompt/);
@@ -159,6 +159,22 @@ test('old and future articles are ignored and duplicate URLs appear once', async
   const [selection] = requests();
   const { candidates } = JSON.parse(selection.messages[0].content[0].text);
   assert.deepEqual(candidates.map(({ id, title }) => ({ id, title })), [{ id: '1', title: 'IAM release' }]);
+});
+
+test('candidates with distinct keys can share a link without exposing links or keys to inference', async t => {
+  const { infer, requests } = stubInference(t, response('{"recommendations":[]}'));
+  await generateRecommendations({ config, infer, now, articles: [
+    { ...articles[0], entryKey: 'release-one' },
+    { ...articles[0], entryKey: 'release-two', title: 'Second update' },
+    { ...articles[0], entryKey: 'release-one', title: 'Duplicate', published: now - 2000 },
+  ] });
+  const [selection] = requests();
+  const { candidates } = JSON.parse(selection.messages[0].content[0].text);
+  assert.deepEqual(candidates.map(({ id, title }) => ({ id, title })), [
+    { id: '1', title: 'IAM release' },
+    { id: '2', title: 'Second update' },
+  ]);
+  assert.ok(candidates.every(article => !('entryKey' in article) && !('url' in article)));
 });
 
 test('guardrail stops fail without trying another output format', async t => {

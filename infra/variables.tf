@@ -60,12 +60,13 @@ variable "recommendations_directory" {
 
 variable "feeds" {
   type = list(object({
-    id   = string
-    name = string
-    url  = string
+    id                      = string
+    name                    = string
+    url                     = string
+    digestFilterDescription = optional(string, "")
   }))
   sensitive   = true
-  description = "Ordered upstream feeds. IDs and names are public; source URLs are private."
+  description = "Ordered upstream feeds. IDs, names, and digest filter descriptions are public. Source URLs are private."
 
   validation {
     condition = alltrue([
@@ -83,7 +84,7 @@ variable "recommendations" {
     preferencePrompt        = string
     selectionInstructions   = optional(string, "")
     descriptionInstructions = optional(string, "")
-    maxCandidates           = optional(number, 50)
+    maxCandidates           = optional(number, 100)
     maxRecommendations      = optional(number, 3)
   })
   sensitive   = true

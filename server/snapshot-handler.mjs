@@ -20,13 +20,13 @@ async function removeObsoleteSnapshots(Bucket, feeds) {
   } while (ContinuationToken);
 }
 
-export async function handler() {
+export async function collectSnapshots(extractors) {
   const config = await readReaderConfig({ s3 });
   const Bucket = requireOutputBucket(config);
   const feeds = normalizeFeeds(config.feeds);
   const previous = await readS3Json(s3, Bucket, snapshotKey);
   const { snapshot, failed } = await refreshSnapshots({
-    feeds, previous,
+    feeds, previous, extractors,
     publish: (Key, Body) => s3.send(new PutObjectCommand({
       Bucket, Key, Body, ContentType: 'application/rss+xml; charset=utf-8', CacheControl: 'no-cache',
     })),

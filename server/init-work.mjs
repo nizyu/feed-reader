@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
-import { archiveDirectory, artifactDirectory, dataDirectory, infraWorkspace } from '../work-paths.mjs';
+import { archiveDirectory, artifactDirectory, dataDirectory, extractorsDirectory, infraWorkspace } from '../work-paths.mjs';
 
-for (const directory of [dataDirectory, artifactDirectory, archiveDirectory, infraWorkspace]) {
+for (const directory of [dataDirectory, artifactDirectory, archiveDirectory, extractorsDirectory, infraWorkspace]) {
   await mkdir(directory, { recursive: true });
 }

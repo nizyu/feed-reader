@@ -3,6 +3,7 @@ import { dataDirectory as directory } from '../work-paths.mjs';
 import { randomUUID } from 'node:crypto';
 import { loadFeeds, snapshotKey } from './feed-config.mjs';
 import { isSnapshotKey, refreshSnapshots } from './snapshots.mjs';
+import { loadExtractors } from './feed-extractors.mjs';
 
 await Promise.all(['feeds', 'private'].map(path => mkdir(directory + '/' + path, { recursive: true })));
 let previous = {};
@@ -18,7 +19,8 @@ async function publish(key, contents) {
   await rename(temporary, path);
 }
 const feeds = await loadFeeds();
-const { snapshot, failed } = await refreshSnapshots({ feeds, previous, publish });
+const extractors = await loadExtractors();
+const { snapshot, failed } = await refreshSnapshots({ feeds, previous, publish, extractors });
 const active = new Set(feeds.map(feed => feed.path.slice(1)));
 for (const file of await readdir(directory + '/feeds')) {
   const key = 'feeds/' + file;
