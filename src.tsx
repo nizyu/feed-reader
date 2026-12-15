@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {openDB} from 'idb';
 
-type Feed={showDescription?:boolean,name:string,url:string};
+type Feed={showDescription?:boolean,digestFilterDescription?:string,name:string,url:string};
 type Item={description?:string,source?:string,title:string,link:string,date:number};
 type Section=Feed & {items:Item[],updated?:number,error?:string};
 const dailyFeedUrl='/summaries/daily.xml';
@@ -104,6 +104,9 @@ function App(){
   }, []);
 
   const activeFeed = sections.find(feed => articleHash(feed.url) === view);
+  const digestFilterDescription = typeof activeFeed?.digestFilterDescription === 'string'
+    ? activeFeed.digestFilterDescription.trim()
+    : '';
   const visibleFeeds = activeFeed ? [activeFeed] : sections;
   const showingArticles = view === articleHash() || view.startsWith('#articles/');
   const items = visibleFeeds
@@ -147,6 +150,12 @@ function App(){
               最終更新 {new Date(activeFeed.updated).toLocaleString('ja-JP')}
               {snapshotIsStale(activeFeed, now) && '・前回分を表示中'}
             </small>
+          )}
+          {digestFilterDescription && (
+            <section className="digest-filter" aria-labelledby="digest-filter-heading">
+              <h3 id="digest-filter-heading">ダイジェストの選出条件</h3>
+              <p>{digestFilterDescription}</p>
+            </section>
           )}
           {items.map((item, index) => (
             <article key={index}>

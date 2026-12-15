@@ -89,11 +89,15 @@ resource "aws_s3_bucket_policy" "site" {
 
 locals {
   dist = var.site_directory
-  # The public manifest includes only display names and generated paths.
-  public_feeds = nonsensitive([for feed in var.feeds : {
-    name = feed.name
-    url  = "/feeds/${feed.id}.xml"
-  }])
+  public_feeds = nonsensitive([for feed in var.feeds : merge(
+    {
+      name = feed.name
+      url  = "/feeds/${feed.id}.xml"
+    },
+    trimspace(feed.digestFilterDescription) == "" ? {} : {
+      digestFilterDescription = trimspace(feed.digestFilterDescription)
+    }
+  )])
   daily_feed = {
     name            = "今日のおすすめ"
     url             = "/${local.recommendations_key}"

@@ -11,6 +11,9 @@ feeds:
     name: Zenn
     # url は非公開設定から収集Lambdaが読みます。AWS用には絶対URLを指定します。
     url: https://zenn.dev/feed
+    # 任意。フィード画面に表示する公開用の説明です。抽出コードで使う条件を書きます。
+    # digestFilterDescription: |-
+    #   障害対応や運用改善の具体的な事例をダイジェスト候補に含めます。
 
 # AWSでAIダイジェストを使わない場合は、このセクションを削除します。
 recommendations:
@@ -25,8 +28,8 @@ recommendations:
   # us.anthropic.claude-haiku-5-5 Claude Haiku 5.5
   # 省略時のモデルは us.openai.gpt-6-luna です。
   # modelId: us.openai.gpt-6-luna
-  # 任意。AIの選定に渡す候補数の上限です。正の整数で、既定値は50です。
-  # maxCandidates: 50
+  # 任意。AIの選定に渡す候補数の上限です。正の整数で、既定値は100です。
+  # maxCandidates: 100
   # 任意。ダイジェストで選ぶ記事数の上限です。正の整数で、既定値は3です。
   # maxRecommendations: 3
   # 必須。記事の選定時にだけ使う好みです。

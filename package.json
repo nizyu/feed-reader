@@ -29,6 +29,6 @@
     "build:collector": "node server/package.mjs",
     "build:recommend": "node server/package-daily.mjs",
     "work:init": "node server/init-work.mjs",
-    "test": "node --test"
+    "test": "node --test \"test/*.test.mjs\""
   }
 }

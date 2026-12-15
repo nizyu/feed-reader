@@ -4,7 +4,7 @@ import { collectFeed } from '../server/feed-xml.mjs';
 import { isSnapshotKey, refreshSnapshots } from '../server/snapshots.mjs';
 
 const updated = Date.parse('2026-12-15T10:00:00Z');
-const makeFeed = id => ({ name: id, url: `https://example.test/${id}/feed`, path: `/feeds/${id}.xml` });
+const makeFeed = id => ({ id, name: id, url: `https://example.test/${id}/feed`, path: `/feeds/${id}.xml` });
 
 function fixtureResponse(url, body) {
   const response = new Response(body);
@@ -47,10 +47,47 @@ test('Atom links resolve relative to the source and non-HTTP links are ignored',
       <entry><title>Valid</title><link rel="self" href="entry.xml"/><link rel="alternate" href="/article"/></entry>
       <entry><title>Unusable</title><link href="mailto:test@example.test"/></entry>
     </feed>`));
-  const articles = await collectFeed(atom);
+  const { articles } = await collectFeed(atom);
   assert.deepEqual(articles.map(({ title, url }) => ({ title, url })), [
     { title: 'Valid', url: 'https://example.test/article' },
   ]);
+});
+
+test('extractors split only private candidates and an extraction error retains the previous snapshot', async t => {
+  const grouped = makeFeed('grouped');
+  const failing = makeFeed('failing');
+  const fetch = t.mock.method(globalThis, 'fetch', async url => fixtureResponse(url, `
+    <feed xmlns="http://www.w3.org/2005/Atom">
+      <entry><title>December 15 updates</title><link href="/release"/><content type="html">Release details</content></entry>
+    </feed>`));
+  const extractors = new Map([
+    [grouped.id, ({ entries, url }) => {
+      assert.equal(url, grouped.url);
+      assert.equal(entries[0].content['#text'], 'Release details');
+      return ['one', 'two'].map(entryKey => ({
+        entryKey, url: '/release', title: 'Update ' + entryKey, excerpt: 'Private details', published: updated,
+      }));
+    }],
+    [failing.id, () => [{ url: 'file:///invalid', title: 'Invalid link', excerpt: '', published: null }]],
+  ]);
+  const retained = [{ title: 'Previous candidate' }];
+  const publish = t.mock.fn();
+  const { snapshot, failed } = await refreshSnapshots({
+    feeds: [grouped, failing], previous: { [failing.path]: retained }, extractors, publish, now: updated,
+  });
+  assert.equal(failed, 1);
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.deepEqual(snapshot[failing.path], retained);
+  const candidates = snapshot[grouped.path];
+  assert.deepEqual(candidates.map(({ title, url, source }) => ({ title, url, source })), [
+    { title: 'Update one', url: 'https://example.test/release', source: grouped.name },
+    { title: 'Update two', url: 'https://example.test/release', source: grouped.name },
+  ]);
+  assert.notEqual(candidates[0].entryKey, candidates[1].entryKey);
+  assert.equal(publish.mock.callCount(), 1);
+  const [, xml] = publish.mock.calls[0].arguments;
+  assert.match(xml, /December 15 updates/);
+  assert.doesNotMatch(xml, /Update one|Update two|Private details/);
 });
 
 test('only generated RSS keys are eligible for cleanup', () => {

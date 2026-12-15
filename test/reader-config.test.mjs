@@ -58,12 +58,27 @@ test('invalid configuration is rejected without disclosing its contents', async 
   assert.throws(() => requireOutputBucket({}), /outputBucket/);
 });
 
-test('only display names and snapshot paths enter the public feed list', () => {
-  const source = { id: 'aws', name: 'AWS', url: 'https://example.test/feed?token=private' };
-  const feeds = normalizeFeeds([source, { name: 'Local', url: '/sample.xml' }]);
-  assert.deepEqual(publishedFeeds(feeds), [
-    { name: 'AWS', url: '/feeds/aws.xml' }, { name: 'Local', url: '/sample.xml' },
+test('the public feed list includes optional filter descriptions alongside generated paths', () => {
+  const source = {
+    id: 'aws',
+    name: 'AWS',
+    url: 'https://example.test/feed?token=private',
+    digestFilterDescription: ' 運用に関する記事を対象にします。\n障害対応の事例を含めます。 ',
+  };
+  const feeds = normalizeFeeds([
+    source,
+    { name: 'Local', url: '/sample.xml', digestFilterDescription: ' ' },
+    { name: 'Example', url: '/example.xml' },
   ]);
+  assert.deepEqual(publishedFeeds(feeds), [
+    {
+      name: 'AWS', url: '/feeds/aws.xml',
+      digestFilterDescription: '運用に関する記事を対象にします。\n障害対応の事例を含めます。',
+    },
+    { name: 'Local', url: '/sample.xml' },
+    { name: 'Example', url: '/example.xml' },
+  ]);
+  assert.throws(() => normalizeFeeds([{ ...source, digestFilterDescription: [] }]), /must be a string/);
   assert.throws(() => normalizeFeeds([source, source]), /must be unique/);
   assert.throws(() => normalizeFeeds([{ name: 'Private', url: '/private/config/feeds.json' }]), /same-origin file/);
 });
