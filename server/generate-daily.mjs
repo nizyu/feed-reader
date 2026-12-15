@@ -8,18 +8,23 @@ import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-r
 import { generateRecommendations, resolveRecommendationsConfig } from './recommendations.mjs';
 
 const snapshotPath = join(dataDirectory, snapshotKey);
+let operation = 'read configuration';
+let client;
 
 try {
   const { recommendations } = await readReaderConfig();
   const config = resolveRecommendationsConfig(recommendations);
+  operation = 'read feed snapshots';
   const snapshot = await readFile(snapshotPath, 'utf8');
   const articles = Object.values(JSON.parse(snapshot)).flat();
-  const client = new BedrockRuntimeClient({ region: config.region });
+  operation = `call Bedrock Converse (${config.modelId}, ${config.region})`;
+  client = new BedrockRuntimeClient({ region: config.region });
   const { xml, count } = await generateRecommendations({
     config, articles, converse: request => client.send(new ConverseCommand(request), {
       abortSignal: AbortSignal.timeout(150_000),
     }),
   });
+  operation = 'write digest';
   const temporary = `${dailyFile}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporary, xml);
@@ -32,7 +37,13 @@ try {
   if (error.code === 'ENOENT' && error.path === snapshotPath) {
     console.error('Run npm run feeds:refresh before generating recommendations.');
   } else {
-    console.error(`Recommendation generation failed: ${error.name}${error.$metadata ? '' : ' — ' + error.message}`);
+    const accessDenied = error.name === 'AccessDenied' || error.name === 'AccessDeniedException';
+    const detail = (!error.$metadata || accessDenied) && error.message ? ` — ${error.message}` : '';
+    const requestId = error.$metadata?.requestId;
+    const request = requestId ? ` (AWS request ID: ${requestId})` : '';
+    console.error(`Recommendation generation failed while attempting to ${operation}: ${error.name}${detail}${request}`);
   }
   process.exitCode = 1;
+} finally {
+  client?.destroy();
 }
