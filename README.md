@@ -34,9 +34,9 @@ AIダイジェストも試す場合は `recommendations.preferencePrompt` を編
 
 `npm run recommend` は失敗した処理とAWSのリクエストIDを表示します。アクセス拒否の場合はAWSのエラーメッセージも表示します。エラーが `read configuration` で起きる場合は、S3から設定を読む主体にその設定ファイルへの `s3:GetObject` があるか確認してください。
 
-gpt-oss-20bではBedrockのネイティブ `InvokeModel` APIを使い、`response_format` でJSON Schemaを明示します。[Bedrockの構造化出力](https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html)
+gpt-oss-20bでは選定結果を候補IDの一覧として受け取り、各記事の説明は短文として生成します。説明の入力は記事タイトルと概要だけです。
 
-Bedrockが途中で切れた出力や不正なJSONを返した場合、記事の選定または説明生成を出力上限を増やして1回だけ再試行します。再試行も失敗した場合は、失敗した段階と停止理由を表示し、前回のダイジェストを保持します。
+Bedrockの出力が途中で切れた場合や、指定した形式に合わない場合、記事の選定または説明生成を出力上限を増やして1回だけ再試行します。再試行も失敗した場合は、失敗した段階と停止理由を表示し、前回のダイジェストを保持します。
 
 ### 環境変数
 
