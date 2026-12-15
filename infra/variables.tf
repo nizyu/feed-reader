@@ -81,8 +81,7 @@ variable "recommendations" {
   type = object({
     region                  = optional(string, "us-east-1")
     modelId                 = optional(string, "us.openai.gpt-6-luna")
-    preferencePrompt        = string
-    selectionInstructions   = optional(string, "")
+    selectionPrompt         = string
     descriptionInstructions = optional(string, "")
     maxCandidates           = optional(number, 100)
     maxRecommendations      = optional(number, 3)
@@ -103,9 +102,9 @@ variable "recommendations" {
         "us.amazon.ergo-1.0",
         "us.anthropic.claude-haiku-5-5",
       ], var.recommendations.modelId) &&
-      trimspace(var.recommendations.preferencePrompt) != ""
+      try(trimspace(var.recommendations.selectionPrompt) != "", false)
     )
-    error_message = "Specify a supported us-east-1 model and a nonempty preferencePrompt."
+    error_message = "Specify a supported us-east-1 model and a nonempty selectionPrompt."
   }
 
   validation {

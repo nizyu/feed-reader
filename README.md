@@ -29,7 +29,7 @@ npm run dev
 
 PWAは起動に必要なファイルをブラウザーにキャッシュします。購読一覧や記事の読み込みには接続が必要です。
 
-AIダイジェストも試す場合は `recommendations.preferencePrompt` を編集し、Bedrockを呼び出せるAWS認証情報で `npm run recommend` を実行します。ダイジェストは `work/data/daily.xml` に保存されます。`npm run dev:recommend` で収集、生成、開発サーバーの起動をまとめて実行できます。
+AIダイジェストも試す場合は `recommendations.selectionPrompt` を編集し、Bedrockを呼び出せるAWS認証情報で `npm run recommend` を実行します。ダイジェストは `work/data/daily.xml` に保存されます。`npm run dev:recommend` で収集、生成、開発サーバーの起動をまとめて実行できます。
 
 「今日のおすすめ」を開くと、過去のダイジェストが日本時間の日付ごとに新しい順で並びます。「すべての記事」には最新回だけが入ります。既定の保持期間は7日間です。設定を変更すると、次に生成が成功したときに期限を過ぎた項目が取り除かれます。
 
@@ -81,15 +81,16 @@ npm run feeds:refresh
 | `recommendations` | 省略可。AWSでは省略するとダイジェスト生成を無効化 |
 | `recommendations.region` | `us-east-1` |
 | `recommendations.modelId` | `us.openai.gpt-6-luna` |
-| `recommendations.preferencePrompt` | ダイジェストを有効にする場合に必須。既定値なし |
+| `recommendations.selectionPrompt` | ダイジェストを有効にする場合に必須。既定値なし。関心のある話題と記事の選定基準 |
 | `recommendations.maxCandidates` | 省略可。既定値は `100`。直近24時間の重複を除いた記事から、新しい順にAIへ渡す候補数の上限 |
 | `recommendations.maxRecommendations` | 省略可。既定値は `3`。ダイジェストで選ぶ記事数の上限 |
 | `recommendations.historyDays` | 省略可。既定値は `7`。ダイジェストの保持期間を日数（正の整数）で指定 |
-| `recommendations.selectionInstructions` | 省略可。既定値は空。記事選定に使う追加の優先順位や判断基準 |
 | `recommendations.descriptionInstructions` | 省略可。既定値は空。公開用の紹介文の文体や着眼点 |
 | `outputBucket` | ローカルでは不要。TerraformがLambda用の非公開設定に配信用バケット名を設定 |
 
-追加指示はYAMLの `|-` で複数行にできます。選定時には好みと選定基準を、紹介文の生成時には記事タイトル・概要と紹介文向けの指示を使います。紹介文は公開RSSに含まれるため、`descriptionInstructions` には公開可能な内容を書いてください。件数の上限、候補ID、応答形式はアプリ側で検証します。
+プロンプトはYAMLの `|-` で複数行にできます。選定時には `selectionPrompt` を、紹介文の生成時には記事タイトル・概要と `descriptionInstructions` を使います。紹介文は公開RSSに含まれるため、`descriptionInstructions` には公開可能な内容を書いてください。件数の上限、候補ID、応答形式はアプリ側で検証します。
+
+既存の設定を移行する場合は、旧 `preferencePrompt` と `selectionInstructions` の内容を `selectionPrompt` にまとめてから、旧2項目を削除してください。AWSでは、ダイジェストLambdaを再ビルドし、移行済みの設定と一緒にTerraformで反映します。
 
 件数の上限は正の整数で指定します。選定に渡す候補が `maxRecommendations` より少ない場合は、その候補数が選出の上限になります。候補数や選出数を増やすと、Bedrockに渡す入力や生成する紹介文が増えます。
 

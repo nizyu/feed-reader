@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { generateRecommendations, resolveRecommendationsConfig } from '../server/recommendations.mjs';
 
 const now = Date.parse('2026-12-15T10:00:00Z');
-const config = { modelId: 'openai.gpt-oss-20b-1:0', preferencePrompt: 'private test preference' };
+const config = { modelId: 'openai.gpt-oss-20b-1:0', selectionPrompt: 'private test preference' };
 const articles = [
   { title: 'IAM release', excerpt: 'IAM excerpt', url: 'https://example.test/iam', published: now - 1000, source: 'AWS & IAM' },
   { title: 'SLO tooling', excerpt: 'SLO excerpt', url: 'https://example.test/slo', published: now - 2000 },
@@ -34,19 +34,20 @@ function stubInference(t, ...replies) {
   };
 }
 
-test('defaults the region and model while requiring a preference prompt', () => {
-  assert.deepEqual(resolveRecommendationsConfig({ preferencePrompt: 'SRE' }), {
+test('defaults the region and model while requiring the unified selection prompt', () => {
+  assert.deepEqual(resolveRecommendationsConfig({ selectionPrompt: ' SRE ' }), {
     region: 'us-east-1',
     modelId: 'us.openai.gpt-6-luna',
-    preferencePrompt: 'SRE',
-    selectionInstructions: '',
+    selectionPrompt: 'SRE',
     descriptionInstructions: '',
     maxCandidates: 100,
     maxRecommendations: 3,
     historyDays: 7,
   });
-  assert.throws(() => resolveRecommendationsConfig({}), /preferencePrompt/);
-  assert.throws(() => resolveRecommendationsConfig({ ...config, descriptionInstructions: [] }), /must be strings/);
+  for (const legacy of [{}, { selectionPrompt: '  ' }, { preferencePrompt: 'SRE', selectionInstructions: 'Prioritize incidents' }]) {
+    assert.throws(() => resolveRecommendationsConfig(legacy), /selectionPrompt/);
+  }
+  assert.throws(() => resolveRecommendationsConfig({ ...config, descriptionInstructions: [] }), /descriptionInstructions/);
   for (const key of ['maxCandidates', 'maxRecommendations', 'historyDays']) {
     for (const value of [0, -1, 1.5, '5', Number.MAX_SAFE_INTEGER + 1]) {
       assert.throws(() => resolveRecommendationsConfig({ ...config, [key]: value }), new RegExp(key));
@@ -70,8 +71,8 @@ test('gpt-oss uses JSON first, preserves ranking and keeps preferences out of de
     assert.match(request.system[0].text, /JSON/);
     assert.equal(request.outputConfig, undefined);
   }
-  assert.match(selection.messages[0].content[0].text, /private test preference/);
-  assert.doesNotMatch(descriptions.messages[0].content[0].text, /private test preference/);
+  assert.equal(JSON.parse(selection.messages[0].content[0].text).selectionPrompt, config.selectionPrompt);
+  assert.doesNotMatch(JSON.stringify(descriptions), /private test preference/);
 });
 
 test('gpt-oss switches only the stage whose JSON fails validation and preserves its instructions', async t => {
@@ -80,10 +81,10 @@ test('gpt-oss switches only the stage whose JSON fails validation and preserves 
     response('1'),
     response('{"recommendations":[{"id":"2","reason":"wrong article"}]}'),
     response('IAM notes'));
-  const selectionInstructions = 'Prefer operational examples.\nDeprioritize product launches.';
+  const selectionPrompt = 'private test preference\nPrefer operational examples.\nDeprioritize product launches.';
   const descriptionInstructions = 'Use a concise, neutral tone.';
   const digest = await generateRecommendations({
-    articles, config: { ...config, selectionInstructions, descriptionInstructions }, infer, now,
+    articles, config: { ...config, selectionPrompt, descriptionInstructions }, infer, now,
   });
   assert.equal(digest.count, 1);
   assert.match(digest.xml, /IAM notes/);
@@ -94,13 +95,13 @@ test('gpt-oss switches only the stage whose JSON fails validation and preserves 
   assert.match(descriptionsJson.system[0].text, /JSON/);
   assert.doesNotMatch(descriptionText.system[0].text, /JSON/);
   for (const request of [selectionJson, selectionText]) {
-    assert.ok(request.system[0].text.includes(selectionInstructions));
+    assert.equal(JSON.parse(request.messages[0].content[0].text).selectionPrompt, selectionPrompt);
     assert.ok(!JSON.stringify(request).includes(descriptionInstructions));
   }
   for (const request of [descriptionsJson, descriptionText]) {
     assert.ok(request.system[0].text.includes(descriptionInstructions));
     assert.ok(!JSON.stringify(request).includes('Prefer operational examples.'));
-    assert.ok(!JSON.stringify(request).includes(config.preferencePrompt));
+    assert.ok(!JSON.stringify(request).includes(config.selectionPrompt));
   }
   assert.deepEqual(Object.keys(JSON.parse(descriptionText.messages[0].content[0].text)), ['title', 'excerpt']);
 });
