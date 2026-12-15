@@ -1,6 +1,6 @@
 # ローカル実行用。アプリのルートに config.yaml としてコピーします。
 # READER_CONFIG_URI を指定すると、別のファイルや非公開S3の設定も使えます。
-# 収集結果とダイジェストは .reader/ に保存されます。
+# 収集結果とダイジェストは .reader/ に保存されます。outputBucket は不要です。
 feeds:
   # id is stable and becomes part of the public snapshot URL.
   - id: zenn

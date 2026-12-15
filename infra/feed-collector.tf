@@ -11,9 +11,12 @@ data "archive_file" "feed_collector" {
 }
 
 resource "aws_s3_object" "feed_config" {
-  bucket       = aws_s3_bucket.site.id
-  key          = local.feed_config_key
-  content      = jsonencode({ feeds = var.feeds })
+  bucket = aws_s3_bucket.site.id
+  key    = local.feed_config_key
+  content = jsonencode({
+    feeds        = var.feeds
+    outputBucket = aws_s3_bucket.site.id
+  })
   content_type = "application/json"
 }
 
@@ -73,7 +76,6 @@ resource "aws_lambda_function" "feed_collector" {
 
   environment {
     variables = {
-      FEED_BUCKET       = aws_s3_bucket.site.id
       READER_CONFIG_URI = "s3://${aws_s3_bucket.site.id}/${local.feed_config_key}"
     }
   }

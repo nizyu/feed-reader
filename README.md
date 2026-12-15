@@ -23,7 +23,7 @@ AIダイジェストを試す場合は、同じファイルの `recommendations`
 
 | 変数 | 用途 |
 | --- | --- |
-| `READER_CONFIG_URI` | 設定の参照先。未指定時は作業ディレクトリの `config.yaml`。ファイルパスはローカルから、`s3://バケット名/オブジェクトキー` はS3から読み込みます。YAMLとJSONを読み込めます。 |
+| `READER_CONFIG_URI` | 設定の参照先。未指定時は作業ディレクトリの `config.yaml`。ファイルパスはローカルから、`s3://バケット名/オブジェクトキー` はS3から読み込みます。YAMLとJSONを読み込めます。AWS上のLambdaにはTerraformがS3 URIを設定します。 |
 | `AWS_PROFILE` | ローカルからS3またはBedrockを呼ぶ際に使うAWS認証プロファイル。Lambdaでは実行ロールを使います。 |
 | `AWS_REGION` | ローカルからS3の設定を読む際のAWSリージョン。Bedrockには `recommendations.region` を使います。 |
 
@@ -39,7 +39,7 @@ export AWS_REGION=us-east-1
 npm run feeds:refresh
 ```
 
-設定の参照先を変えるときは、収集と表示で同じ値を使ってください。ローカルの設定ファイルは `public/` や `dist/` の外に置きます。旧ローカル設定の `.reader/feeds.json` と `.reader/recommendations.json` を使っていた場合は、値をそれぞれ `config.yaml` の `feeds` と `recommendations` に移してください。
+設定の参照先を変えるときは、収集と表示で同じ値を使ってください。ローカル実行では設定をS3から読んだ場合も、収集結果は `.reader/cache/`、ダイジェストは `.reader/daily.xml` に書き出します。ローカル実行用の設定に `outputBucket` は不要です。ローカルの設定ファイルは `public/` や `dist/` の外に置きます。旧ローカル設定の `.reader/feeds.json` と `.reader/recommendations.json` を使っていた場合は、値をそれぞれ `config.yaml` の `feeds` と `recommendations` に移してください。
 
 選定は保存済みの直近24時間分の記事と好みを使います。公開する記事の説明は、選定した記事のタイトルと概要から別のリクエストで作成します。公開ファイルには購読元のURLや好みの設定を入れず、記事タイトル、公開日時、原文リンク、生成した記事の説明を載せます。 `.reader/` はGitと公開用の `dist/` の対象外です。
 
@@ -94,7 +94,7 @@ module "feed_reader" {
 }
 ```
 
-`<commit-sha>` をビルドしたコミットに置き換えます。 `terraform init` の後にZIP出力先を作成し、planとapplyを実行します。別ジョブで適用する場合は同じビルド成果物とZIPを渡してください。購読先・モデル・好みを変更した場合は、YAMLを編集してTerraformを適用します。LambdaのコードZIPは設定を含まないため、設定変更だけなら再ビルドは不要です。 Terraformは1つのYAMLから各Lambdaに必要な設定だけをJSONとして書き出し、対応するS3 URIを各Lambdaの `READER_CONFIG_URI` に設定します。各Lambdaの設定読み取り権限は、自分が使うS3オブジェクトに限定します。元のフィードURLと好みはS3の `private/config/` だけに配置し、公開する購読一覧には表示名と生成済みファイルのパスだけを含めます。YAML・Terraformのstateと保存したplanには設定値が含まれ得るため、非公開で保管してください。
+`<commit-sha>` をビルドしたコミットに置き換えます。 `terraform init` の後にZIP出力先を作成し、planとapplyを実行します。別ジョブで適用する場合は同じビルド成果物とZIPを渡してください。購読先・モデル・好みを変更した場合は、YAMLを編集してTerraformを適用します。LambdaのコードZIPは設定を含まないため、設定変更だけなら再ビルドは不要です。 Terraformは1つのYAMLから各Lambdaに必要な設定だけをJSONとして書き出し、対応するS3 URIを各Lambdaの `READER_CONFIG_URI` に設定します。各Lambdaの設定読み取り権限は、自分が使うS3オブジェクトに限定します。 Terraformは生成するAWS用設定に `outputBucket` として配信用S3バケット名を追加します。各Lambdaに渡すアプリ独自の環境変数は設定の参照先を示す `READER_CONFIG_URI` だけです。ダイジェストは `outputBucket` の `summaries/daily.xml` に保存します。元のフィードURLと好みはS3の `private/config/` だけに配置し、公開する購読一覧には表示名と生成済みファイルのパスだけを含めます。YAML・Terraformのstateと保存したplanには設定値が含まれ得るため、非公開で保管してください。
 
 ### 更新時刻と権限
 

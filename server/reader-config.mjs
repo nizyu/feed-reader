@@ -4,12 +4,17 @@ import { parse } from 'yaml';
 
 export const configUri = process.env.READER_CONFIG_URI ?? 'config.yaml';
 
+function s3ConfigLocation(uri = configUri) {
+  const match = /^s3:\/\/([a-z0-9.-]+)\/(.+)$/.exec(uri);
+  if (!match) throw new Error('READER_CONFIG_URI must be an s3:// URI with a bucket and object key.');
+  const [, Bucket, Key] = match;
+  return { Bucket, Key };
+}
+
 export async function readReaderConfig({ uri = configUri, s3 } = {}) {
   let contents;
   if (uri.startsWith('s3://')) {
-    const match = /^s3:\/\/([a-z0-9.-]+)\/(.+)$/.exec(uri);
-    if (!match) throw new Error('READER_CONFIG_URI must include the S3 bucket and object key.');
-    const [, Bucket, Key] = match;
+    const { Bucket, Key } = s3ConfigLocation(uri);
     const client = s3 ?? new S3Client();
     try {
       const { Body } = await client.send(new GetObjectCommand({ Bucket, Key }));
@@ -37,4 +42,11 @@ export async function readReaderConfig({ uri = configUri, s3 } = {}) {
     throw new Error('Configuration must be an object.');
   }
   return config;
+}
+
+export function requireOutputBucket(config) {
+  if (typeof config.outputBucket !== 'string' || !config.outputBucket.trim()) {
+    throw new Error('The Lambda configuration must include outputBucket.');
+  }
+  return config.outputBucket;
 }

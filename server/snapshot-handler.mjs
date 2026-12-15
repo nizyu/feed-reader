@@ -1,12 +1,12 @@
 import { DeleteObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { loadFeeds, snapshotKey } from './feed-config.mjs';
+import { normalizeFeeds, snapshotKey } from './feed-config.mjs';
 import { isSnapshotKey, refreshSnapshots } from './snapshots.mjs';
+import { readReaderConfig, requireOutputBucket } from './reader-config.mjs';
 import { readS3Json } from './s3-json.mjs';
 
 const s3 = new S3Client();
-const Bucket = process.env.FEED_BUCKET;
 
-async function removeObsoleteSnapshots(feeds) {
+async function removeObsoleteSnapshots(Bucket, feeds) {
   const active = new Set(feeds.map(feed => feed.path.slice(1)));
   let ContinuationToken;
   do {
@@ -21,7 +21,9 @@ async function removeObsoleteSnapshots(feeds) {
 }
 
 export async function handler() {
-  const feeds = await loadFeeds({ s3 });
+  const config = await readReaderConfig({ s3 });
+  const Bucket = requireOutputBucket(config);
+  const feeds = normalizeFeeds(config.feeds);
   const previous = await readS3Json(s3, Bucket, snapshotKey);
   const { snapshot, failed } = await refreshSnapshots({
     feeds, previous,
@@ -29,7 +31,7 @@ export async function handler() {
       Bucket, Key, Body, ContentType: 'application/rss+xml; charset=utf-8', CacheControl: 'no-cache',
     })),
   });
-  await removeObsoleteSnapshots(feeds);
+  await removeObsoleteSnapshots(Bucket, feeds);
   await s3.send(new PutObjectCommand({
     Bucket, Key: snapshotKey, Body: JSON.stringify(snapshot), ContentType: 'application/json',
   }));

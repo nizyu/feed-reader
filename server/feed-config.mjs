@@ -7,6 +7,10 @@ export const snapshotKey = 'private/feed-snapshot.json';
 
 export async function loadFeeds(options) {
   const { feeds } = await readReaderConfig(options);
+  return normalizeFeeds(feeds);
+}
+
+export function normalizeFeeds(feeds) {
   if (!Array.isArray(feeds)) throw new Error('Expected a feed configuration array.');
   const normalized = feeds.map(feed => {
     if (typeof feed?.name !== 'string' || typeof feed.url !== 'string') {

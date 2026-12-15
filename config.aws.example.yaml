@@ -3,6 +3,7 @@
 #
 # Terraform が設定を非公開S3上の2つのJSONに分けます。
 # 各Lambdaの READER_CONFIG_URI には、そのLambda用の S3 URI が設定されます。
+# outputBucket は Terraform が生成するJSONに配信用バケット名として追加します。
 feeds:
   # id は公開RSSのURLに使われます。同じ購読先には同じIDを使います。
   - id: zenn
