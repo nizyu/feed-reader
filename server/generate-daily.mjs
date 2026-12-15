@@ -4,9 +4,10 @@ import { dailyFile, dataDirectory } from '../work-paths.mjs';
 import { readReaderConfig } from './reader-config.mjs';
 import { snapshotKey } from './feed-config.mjs';
 import { randomUUID } from 'node:crypto';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
 import { generateRecommendations, resolveRecommendationsConfig } from './recommendations.mjs';
+import { mergeDigestHistory } from './digest-history.mjs';
 
 const snapshotPath = join(dataDirectory, snapshotKey);
 let operation = 'read configuration';
@@ -24,12 +25,21 @@ try {
     config, articles, infer: request => sendRecommendationRequest(client, request),
   });
   operation = 'write digest';
+  const lock = dailyFile + '.lock';
   const temporary = `${dailyFile}.${randomUUID()}.tmp`;
+  await mkdir(lock);
   try {
-    await writeFile(temporary, xml);
+    const previous = await readFile(dailyFile, 'utf8').catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    await writeFile(temporary, mergeDigestHistory(previous, xml, config.historyDays));
     await rename(temporary, dailyFile);
   } finally {
-    await rm(temporary, { force: true });
+    try {
+      await rm(temporary, { force: true });
+    } finally {
+      await rmdir(lock);
+    }
   }
   console.log(`Generated work/data/daily.xml (${count} recommendations).`);
 } catch (error) {

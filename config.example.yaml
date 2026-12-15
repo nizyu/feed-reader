@@ -32,6 +32,8 @@ recommendations:
   # maxCandidates: 100
   # 任意。ダイジェストで選ぶ記事数の上限です。正の整数で、既定値は3です。
   # maxRecommendations: 3
+  # 任意。ダイジェストを保持する日数です。正の整数で、既定値は7です。
+  # historyDays: 7
   # 必須。記事の選定時にだけ使う好みです。
   preferencePrompt: |-
     現在の関心: AWS上で運用する小規模アプリの運用負荷を下げたい。

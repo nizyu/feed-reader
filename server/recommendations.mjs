@@ -20,6 +20,7 @@ export function resolveRecommendationsConfig(config) {
   const descriptionInstructions = config?.descriptionInstructions ?? '';
   const maxCandidates = config?.maxCandidates ?? 100;
   const maxRecommendations = config?.maxRecommendations ?? 3;
+  const historyDays = config?.historyDays ?? 7;
   if (!models.has(modelId) || typeof region !== 'string' || !region.trim()
     || typeof preferencePrompt !== 'string' || !preferencePrompt.trim()) {
     throw new Error('Set recommendations.preferencePrompt and use a supported modelId and region.');
@@ -27,7 +28,7 @@ export function resolveRecommendationsConfig(config) {
   if (typeof selectionInstructions !== 'string' || typeof descriptionInstructions !== 'string') {
     throw new Error('recommendations.selectionInstructions and recommendations.descriptionInstructions must be strings.');
   }
-  for (const [key, limit] of Object.entries({ maxCandidates, maxRecommendations })) {
+  for (const [key, limit] of Object.entries({ maxCandidates, maxRecommendations, historyDays })) {
     if (!Number.isSafeInteger(limit) || limit < 1) {
       throw new Error(`recommendations.${key} must be a positive safe integer.`);
     }
@@ -36,7 +37,7 @@ export function resolveRecommendationsConfig(config) {
     region, modelId, preferencePrompt,
     selectionInstructions: selectionInstructions.trim(),
     descriptionInstructions: descriptionInstructions.trim(),
-    maxCandidates, maxRecommendations,
+    maxCandidates, maxRecommendations, historyDays,
   };
 }
 

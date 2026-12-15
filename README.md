@@ -31,6 +31,10 @@ PWAは起動に必要なファイルをブラウザーにキャッシュしま�
 
 AIダイジェストも試す場合は `recommendations.preferencePrompt` を編集し、Bedrockを呼び出せるAWS認証情報で `npm run recommend` を実行します。ダイジェストは `work/data/daily.xml` に保存されます。`npm run dev:recommend` で収集、生成、開発サーバーの起動をまとめて実行できます。
 
+「今日のおすすめ」を開くと、過去のダイジェストが日本時間の日付ごとに新しい順で並びます。「すべての記事」には最新回だけが入ります。既定の保持期間は7日間です。設定を変更すると、次に生成が成功したときに期限を過ぎた項目が取り除かれます。
+
+ローカルの生成処理を強制終了して `work/data/daily.xml.lock` が残った場合は、ほかに生成処理が動いていないことを確認してから、その空ディレクトリを取り除いて再実行してください。
+
 ### Bedrockがアクセスを拒否する場合
 
 ローカルで `AccessDeniedException` が出た場合は、まず `aws sts get-caller-identity` を同じ `AWS_PROFILE` で実行し、想定したAWSアカウントとロールか確認します。ローカルではその認証主体に `bedrock:InvokeModel` が必要です。既定の `us.openai.gpt-6-luna` には、米国内クロスリージョン推論プロファイルと、送信元・送信先リージョンの基盤モデルに対する権限が必要です。AWS OrganizationsのSCPや権限境界で拒否されていないかも確認してください。初回利用時はアカウント側のモデル利用開始手続きも確認します。[クロスリージョン推論のIAM要件](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)・[Bedrockのモデルアクセス](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)
@@ -80,6 +84,7 @@ npm run feeds:refresh
 | `recommendations.preferencePrompt` | ダイジェストを有効にする場合に必須。既定値なし |
 | `recommendations.maxCandidates` | 省略可。既定値は `100`。直近24時間の重複を除いた記事から、新しい順にAIへ渡す候補数の上限 |
 | `recommendations.maxRecommendations` | 省略可。既定値は `3`。ダイジェストで選ぶ記事数の上限 |
+| `recommendations.historyDays` | 省略可。既定値は `7`。ダイジェストの保持期間を日数（正の整数）で指定 |
 | `recommendations.selectionInstructions` | 省略可。既定値は空。記事選定に使う追加の優先順位や判断基準 |
 | `recommendations.descriptionInstructions` | 省略可。既定値は空。公開用の紹介文の文体や着眼点 |
 | `outputBucket` | ローカルでは不要。TerraformがLambda用の非公開設定に配信用バケット名を設定 |
@@ -226,7 +231,7 @@ Lambda@Edgeを使う場合は、CloudFrontと同一アカウントの `us-east-1
 ### 更新と公開範囲
 
 - 通常フィードは日本時間の毎時00分に収集します。設定から削除した購読先のRSSは次回の収集時に削除されます。
-- ダイジェストは日本時間の07:05と19:05に、直近24時間の記事から既定で最大100件を候補とし、最大3件を選びます。公開用の説明は、選ばれた記事の情報だけを使って生成します。
+- ダイジェストは日本時間の07:05と19:05に、直近24時間の記事から既定で最大100件を候補とし、最大3件を選びます。公開用の説明は、選ばれた記事の情報だけを使って生成します。既存の `/summaries/daily.xml` に直近 `historyDays` 日分を保持します。
 - 通常フィードが2時間、ダイジェストが14時間更新されなければ、画面に「前回分」と表示します。初回のスケジュールを待たずに確認する場合は、収集Lambda、ダイジェストLambdaの順にテスト実行できます。
 - Terraformは各Lambdaに必要な設定を非公開S3へ書き出し、配信用バケットをAWS用設定の `outputBucket` に入れます。アプリ独自のLambda環境変数は `READER_CONFIG_URI` だけです。公開する購読一覧には表示名、生成済みRSSのパス、設定されていればダイジェストの選出条件の説明を載せます。CloudFrontから `private/` は読み取れません。
 - クロスリージョン推論を使う場合、Terraformを実行するロールには `bedrock:GetInferenceProfile` が必要です。AWS Marketplace経由のモデルはアカウント側で初回利用を済ませます。[Bedrockのモデルアクセス](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)
