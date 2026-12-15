@@ -1,7 +1,9 @@
+import { join } from 'node:path';
+import { siteDirectory } from './work-paths.mjs';
 import {readdir,writeFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
-const files=['/','/style.css','/manifest.webmanifest','/icon192.png','/icon512.png',...(await readdir('dist/assets')).map(f=>'/assets/'+f)];
-await writeFile('dist/sw.js',`
+const files=['/','/style.css','/manifest.webmanifest','/icon192.png','/icon512.png',...(await readdir(join(siteDirectory, 'assets'))).map(f=>'/assets/'+f)];
+await writeFile(join(siteDirectory, 'sw.js'),`
 const cacheName='reader-'+${JSON.stringify(randomUUID())};
 const paths=${JSON.stringify(files)};
 self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(paths))));

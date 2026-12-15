@@ -9,11 +9,15 @@ const models = new Map([
   ['us.anthropic.claude-haiku-5-5', true],
 ]);
 
-export function validateConfig(config) {
-  if (!models.has(config?.modelId) || typeof config.region !== 'string' || !config.region.trim()
-    || typeof config.preferencePrompt !== 'string' || !config.preferencePrompt.trim()) {
-    throw new Error('Set region, a supported modelId, and preferencePrompt in the recommendation settings.');
+export function resolveRecommendationsConfig(config) {
+  const region = config?.region ?? 'us-east-1';
+  const modelId = config?.modelId ?? 'us.openai.gpt-6-luna';
+  const preferencePrompt = config?.preferencePrompt;
+  if (!models.has(modelId) || typeof region !== 'string' || !region.trim()
+    || typeof preferencePrompt !== 'string' || !preferencePrompt.trim()) {
+    throw new Error('Set recommendations.preferencePrompt and use a supported modelId and region.');
   }
+  return { region, modelId, preferencePrompt };
 }
 
 const schema = {
@@ -50,7 +54,7 @@ async function recommend(converse, modelId, instructions, input, outputSchema) {
 }
 
 export async function generateRecommendations({ articles, config, converse, now = Date.now() }) {
-  validateConfig(config);
+  config = resolveRecommendationsConfig(config);
   const unique = new Map();
   for (const article of articles.filter(item => item.published >= now - 86_400_000 && item.published <= now)
     .sort((a, b) => b.published - a.published)) {

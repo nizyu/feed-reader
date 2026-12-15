@@ -14,7 +14,8 @@ feeds:
 
 # AWSでAIダイジェストを使わない場合は、このセクションを削除します。
 recommendations:
-  region: us-east-1
+  # 省略時のリージョンは us-east-1 です。
+  # region: us-east-1
   # Model options for us-east-1:
   # us.openai.gpt-6-luna          GPT-6 Luna
   # openai.gpt-oss-20b-1:0        gpt-oss-20b
@@ -22,8 +23,9 @@ recommendations:
   # us.amazon.nova-2-lite-v1:0    Nova 2 Lite
   # us.amazon.ergo-1.0           Amazon Ergo 1.0
   # us.anthropic.claude-haiku-5-5 Claude Haiku 5.5
-  modelId: us.openai.gpt-6-luna
-  # Private preferences used only in the selection request.
+  # 省略時のモデルは us.openai.gpt-6-luna です。
+  # modelId: us.openai.gpt-6-luna
+  # 必須。記事の選定時にだけ使う好みです。
   preferencePrompt: |-
     現在の関心: AWS上で運用する小規模アプリの運用負荷を下げたい。
     優先する話題: Lambda、CloudFront、Terraformの実装や運用事例。

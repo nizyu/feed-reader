@@ -9,3 +9,5 @@ api-dist/
 .reader/
 
 /config.yaml
+
+/work/

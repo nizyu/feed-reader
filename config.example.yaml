@@ -1,10 +1,10 @@
 # ローカル実行用。アプリのルートに config.yaml としてコピーします。
-# READER_CONFIG_URI を指定すると、別のファイルや非公開S3の設定も使えます。
-# 収集結果とダイジェストは .reader/ に保存されます。outputBucket は不要です。
+# READER_CONFIG_URI の既定値は config.yaml です。別ファイルや非公開S3も指定できます。
+# 収集結果とダイジェストは work/data/ に保存されます。outputBucket は不要です。
 feeds:
-  # id is stable and becomes part of the public snapshot URL.
+  # id は生成するRSSの名前に使います。ローカルで省略するとURLから生成します。
   - id: zenn
-    # This display name is published.
+    # name は一覧に表示する名前です。
     name: Zenn
     # 収集コマンドが取得する購読元URLです。
     url: https://zenn.dev/feed
@@ -14,7 +14,8 @@ feeds:
 
 # ローカルで npm run recommend を実行する場合に設定します。
 recommendations:
-  region: us-east-1
+  # 省略時のリージョンは us-east-1 です。
+  # region: us-east-1
   # Model options for us-east-1:
   # us.openai.gpt-6-luna          GPT-6 Luna
   # openai.gpt-oss-20b-1:0        gpt-oss-20b
@@ -22,8 +23,9 @@ recommendations:
   # us.amazon.nova-2-lite-v1:0    Nova 2 Lite
   # us.amazon.ergo-1.0           Amazon Ergo 1.0
   # us.anthropic.claude-haiku-5-5 Claude Haiku 5.5
-  modelId: us.openai.gpt-6-luna
-  # Private preferences used only in the selection request.
+  # 省略時のモデルは us.openai.gpt-6-luna です。
+  # modelId: us.openai.gpt-6-luna
+  # 必須。記事の選定時にだけ使う好みです。
   preferencePrompt: |-
     現在の関心: AWS上で運用する小規模アプリの運用負荷を下げたい。
     優先する話題: Lambda、CloudFront、Terraformの実装や運用事例。
