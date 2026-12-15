@@ -14,10 +14,9 @@ test('loads local YAML and preserves multiline recommendation prompts', async t 
 recommendations:
   maxCandidates: 80
   maxRecommendations: 5
-  preferencePrompt: |-
+  selectionPrompt: |-
     IAM
     SRE
-  selectionInstructions: |-
     Prioritize incidents.
     Skip release announcements.
   descriptionInstructions: |-
@@ -29,8 +28,7 @@ recommendations:
     recommendations: {
       maxCandidates: 80,
       maxRecommendations: 5,
-      preferencePrompt: 'IAM\nSRE',
-      selectionInstructions: 'Prioritize incidents.\nSkip release announcements.',
+      selectionPrompt: 'IAM\nSRE\nPrioritize incidents.\nSkip release announcements.',
       descriptionInstructions: 'Use a neutral tone.\nExplain what the article covers.',
     },
   });
