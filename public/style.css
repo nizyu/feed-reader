@@ -68,6 +68,8 @@ a { color: inherit; overflow-wrap: anywhere; }
 }
 .digest-filter h3 { margin: 0 0 4px; font-size: 1rem; }
 .digest-filter p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.digest-day { margin-top: 24px; }
+.digest-day h3 { margin: 0 0 6px; font-size: 1rem; }
 article { padding: 18px 0; border-top: 1px solid #b7c4b9; }
 article .article-title { display: block; font-size: 1.13rem; font-weight: 650; text-decoration: none; }
 article a:hover { text-decoration: underline; }

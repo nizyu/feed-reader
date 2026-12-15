@@ -1,10 +1,11 @@
 import { sendRecommendationRequest } from './bedrock-recommendations.mjs';
 import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
-import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { dailyUrl, snapshotKey } from './feed-config.mjs';
+import { S3Client } from '@aws-sdk/client-s3';
+import { snapshotKey } from './feed-config.mjs';
 import { readReaderConfig, requireOutputBucket } from './reader-config.mjs';
 import { readS3Json } from './s3-json.mjs';
 import { BedrockOutputError, generateRecommendations, resolveRecommendationsConfig } from './recommendations.mjs';
+import { publishDigestHistory } from './digest-s3.mjs';
 
 const s3 = new S3Client();
 
@@ -19,13 +20,7 @@ export async function handler() {
     const { xml, count } = await generateRecommendations({
       config, articles, infer: request => sendRecommendationRequest(bedrock, request),
     });
-    await s3.send(new PutObjectCommand({
-      Bucket,
-      Key: dailyUrl.slice(1),
-      Body: xml,
-      ContentType: 'application/rss+xml; charset=utf-8',
-      CacheControl: 'no-cache',
-    }));
+    await publishDigestHistory(s3, Bucket, xml, config.historyDays);
     console.log('RSS published', { count });
   } catch (error) {
     console.error('RSS generation or publication failed', {

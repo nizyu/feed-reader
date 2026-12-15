@@ -5,6 +5,10 @@ type Feed={showDescription?:boolean,digestFilterDescription?:string,name:string,
 type Item={description?:string,source?:string,title:string,link:string,date:number};
 type Section=Feed & {items:Item[],updated?:number,error?:string};
 const dailyFeedUrl='/summaries/daily.xml';
+const digestDay = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'full', timeZone: 'Asia/Tokyo' });
+const digestTime = new Intl.DateTimeFormat('ja-JP', {
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Tokyo',
+});
 function parse(xml:string,base:string,feed:Feed){
   const doc=new DOMParser().parseFromString(xml,'application/xml');
   if(!['rss','RDF','feed'].includes(doc.documentElement.localName)||doc.querySelector('parsererror')) throw Error();
@@ -16,7 +20,8 @@ function parse(xml:string,base:string,feed:Feed){
     try{
       const link=new URL(raw.trim(),base);
       if(!['https:','http:'].includes(link.protocol)) return [];
-      const date=Date.parse(node.querySelector('published,updated,pubDate')?.textContent||'')||0;
+      const date=Date.parse(node.querySelector('published,updated,pubDate')?.textContent||'')
+        || (feed.url === dailyFeedUrl ? updated : undefined) || 0;
       const source = feed.url === dailyFeedUrl
         ? node.getElementsByTagNameNS('http://purl.org/dc/elements/1.1/', 'source')[0]?.textContent?.trim()
         : undefined;
@@ -49,6 +54,19 @@ function articleHash(url = '') {
 function snapshotIsStale(feed: Section, now: number) {
   const hours = feed.url === dailyFeedUrl ? 14 : 2;
   return feed.updated !== undefined && now - feed.updated >= hours * 60 * 60 * 1000;
+}
+
+function ArticleCard({ item, dateLabel }: { item: Item, dateLabel: string }) {
+  return (
+    <article>
+      <small>{item.source}{dateLabel && '　' + dateLabel}</small>
+      <a className="article-title" href={item.link} target="_blank" rel="noreferrer">{item.title}</a>
+      {item.description && <p className="article-description">{item.description}</p>}
+      <a className="article-chat" href={chatGptArticleUrl(item.link)} target="_blank" rel="noopener noreferrer">
+        ChatGPTで要約・質問
+      </a>
+    </article>
+  );
 }
 
 function App(){
@@ -103,9 +121,24 @@ function App(){
     : '';
   const visibleFeeds = activeFeed ? [activeFeed] : sections;
   const showingArticles = view === articleHash() || view.startsWith('#articles/');
+  const viewingDigest = activeFeed?.url === dailyFeedUrl;
   const items = visibleFeeds
-    .flatMap(feed => feed.items.map(item => ({ ...item, source: item.source || feed.name })))
+    .flatMap(feed => {
+      const visibleItems = !activeFeed && feed.url === dailyFeedUrl && feed.updated !== undefined
+        ? feed.items.filter(item => item.date === feed.updated)
+        : feed.items;
+      return visibleItems.map(item => ({ ...item, source: item.source || feed.name }));
+    })
     .sort((a, b) => b.date - a.date);
+  const digestGroups = new Map<string, Item[]>();
+  if (viewingDigest) {
+    for (const item of items) {
+      const day = item.date ? digestDay.format(item.date) : '日時不明';
+      const group = digestGroups.get(day);
+      if (group) group.push(item);
+      else digestGroups.set(day, [item]);
+    }
+  }
 
   return (
     <main>
@@ -141,7 +174,7 @@ function App(){
           </div>
           {activeFeed?.updated && (
             <small>
-              最終更新 {new Date(activeFeed.updated).toLocaleString('ja-JP')}
+              最終更新 {new Date(activeFeed.updated).toLocaleString('ja-JP', viewingDigest ? { timeZone: 'Asia/Tokyo' } : undefined)}
               {snapshotIsStale(activeFeed, now) && '・前回分を表示中'}
             </small>
           )}
@@ -151,15 +184,15 @@ function App(){
               <p>{digestFilterDescription}</p>
             </section>
           )}
-          {items.map((item, index) => (
-            <article key={index}>
-              <small>{item.source}　{item.date ? new Date(item.date).toLocaleDateString('ja-JP') : ''}</small>
-              <a className="article-title" href={item.link} target="_blank" rel="noreferrer">{item.title}</a>
-              {item.description && <p className="article-description">{item.description}</p>}
-              <a className="article-chat" href={chatGptArticleUrl(item.link)} target="_blank" rel="noopener noreferrer">
-                ChatGPTで要約・質問
-              </a>
-            </article>
+          {viewingDigest ? Array.from(digestGroups, ([day, entries]) => (
+            <section key={day} className="digest-day">
+              <h3>{day}</h3>
+              {entries.map((item, index) => (
+                <ArticleCard key={index} item={item} dateLabel={item.date ? digestTime.format(item.date) : ''} />
+              ))}
+            </section>
+          )) : items.map((item, index) => (
+            <ArticleCard key={index} item={item} dateLabel={item.date ? new Date(item.date).toLocaleDateString('ja-JP') : ''} />
           ))}
           {!busy && !items.length && <p>表示する記事がありません。</p>}
         </section>

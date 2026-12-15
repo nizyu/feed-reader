@@ -43,10 +43,11 @@ test('defaults the region and model while requiring a preference prompt', () => 
     descriptionInstructions: '',
     maxCandidates: 100,
     maxRecommendations: 3,
+    historyDays: 7,
   });
   assert.throws(() => resolveRecommendationsConfig({}), /preferencePrompt/);
   assert.throws(() => resolveRecommendationsConfig({ ...config, descriptionInstructions: [] }), /must be strings/);
-  for (const key of ['maxCandidates', 'maxRecommendations']) {
+  for (const key of ['maxCandidates', 'maxRecommendations', 'historyDays']) {
     for (const value of [0, -1, 1.5, '5', Number.MAX_SAFE_INTEGER + 1]) {
       assert.throws(() => resolveRecommendationsConfig({ ...config, [key]: value }), new RegExp(key));
     }

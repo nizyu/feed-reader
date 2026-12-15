@@ -95,7 +95,8 @@ resource "aws_iam_role_policy" "recommendations" {
         Effect = "Allow", Action = "s3:GetObject"
         Resource = [
           "${aws_s3_bucket.site.arn}/${local.feed_snapshot_key}",
-          "${aws_s3_bucket.site.arn}/${local.recommendations_config_key}"
+          "${aws_s3_bucket.site.arn}/${local.recommendations_config_key}",
+          "${aws_s3_bucket.site.arn}/${local.recommendations_key}"
         ]
       },
       {

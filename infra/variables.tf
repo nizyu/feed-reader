@@ -86,6 +86,7 @@ variable "recommendations" {
     descriptionInstructions = optional(string, "")
     maxCandidates           = optional(number, 100)
     maxRecommendations      = optional(number, 3)
+    historyDays             = optional(number, 7)
   })
   sensitive   = true
   default     = null
@@ -109,9 +110,9 @@ variable "recommendations" {
 
   validation {
     condition = var.recommendations == null ? true : alltrue([
-      for limit in [var.recommendations.maxCandidates, var.recommendations.maxRecommendations] :
+      for limit in [var.recommendations.maxCandidates, var.recommendations.maxRecommendations, var.recommendations.historyDays] :
       limit >= 1 && limit <= 9007199254740991 && floor(limit) == limit
     ])
-    error_message = "maxCandidates and maxRecommendations must be positive safe integers."
+    error_message = "maxCandidates, maxRecommendations, and historyDays must be positive safe integers."
   }
 }
