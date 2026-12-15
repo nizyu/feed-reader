@@ -16,9 +16,17 @@ npm run dev
 
 ### AIダイジェストの確認
 
+ローカルでAIダイジェストを生成する場合は、`.reader/recommendations.json` に設定を書きます。
+
+```json
+{
+  "region": "us-east-1",
+  "modelId": "us.openai.gpt-6-luna",
+  "preferencePrompt": "AWS上の小規模アプリに役立つ記事を優先してください。"
+}
+```
+
 ```sh
-mkdir -p .reader
-cp recommendations.example.json .reader/recommendations.json
 npm run feeds:refresh
 npm run recommend
 ```
