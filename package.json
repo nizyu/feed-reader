@@ -18,11 +18,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node offline.mjs && node server/package.mjs",
     "preview": "vite preview",
+    "feeds:refresh": "node server/refresh-local.mjs",
     "recommend": "node server/generate-daily.mjs",
     "dev:recommend": "npm run feeds:refresh && npm run recommend && npm run dev",
-    "build:recommend": "node server/package-daily.mjs",
-    "feeds:refresh": "node server/refresh-local.mjs"
+    "typecheck": "tsc --noEmit",
+    "build": "npm run build:web && npm run build:collector",
+    "build:web": "npm run typecheck && vite build && node offline.mjs",
+    "build:collector": "node server/package.mjs",
+    "build:recommend": "node server/package-daily.mjs"
   }
 }

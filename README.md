@@ -27,6 +27,21 @@ npm run recommend
 
 選定は保存済みの直近24時間分の記事と好みを使います。公開する記事の説明は、選定した記事のタイトルと概要から別のリクエストで作成します。公開ファイルには購読元のURLや好みの設定を入れず、記事タイトル、公開日時、原文リンク、生成した記事の説明を載せます。 `.reader/` はGitと公開用の `dist/` の対象外です。
 
+## npmスクリプト
+
+| コマンド | 用途 |
+| --- | --- |
+| `npm run dev` | 開発サーバーを起動し、収集済みのRSSを表示 |
+| `npm run preview` | ビルド済みのPWAをローカルで確認 |
+| `npm run feeds:refresh` | 通常フィードをローカルで収集 |
+| `npm run recommend` | 収集済みの記事からAIダイジェストをローカルで生成 |
+| `npm run dev:recommend` | 収集、ダイジェスト生成、開発サーバー起動を順に実行 |
+| `npm run typecheck` | TypeScriptの型を検査 |
+| `npm run build` | PWAとフィード収集Lambdaをまとめてビルド |
+| `npm run build:web` | PWAのみビルド（`dist/`） |
+| `npm run build:collector` | フィード収集Lambdaのみビルド（`.reader/feed-deploy/`） |
+| `npm run build:recommend` | AIダイジェスト生成Lambdaをビルド（`.reader/deploy/`） |
+
 ## AWSへのデプロイ
 
 別リポジトリでAWSプロバイダー、認証情報、Terraform stateを管理します。アプリをデプロイ用リポジトリの `artifacts/feed-reader/` にチェックアウトし、モジュールと同じコミットで `npm ci && npm run build` を実行します。購読先とAIの好みは `reader.example.yaml` をデプロイ用リポジトリにコピーした `reader.yaml` で管理します。AIダイジェストを有効にするときは `npm run build:recommend` も実行します。
