@@ -1,9 +1,9 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dataDirectory as directory } from '../work-paths.mjs';
 import { randomUUID } from 'node:crypto';
 import { loadFeeds, snapshotKey } from './feed-config.mjs';
 import { isSnapshotKey, refreshSnapshots } from './snapshots.mjs';
 
-const directory = '.reader/cache';
 await Promise.all(['feeds', 'private'].map(path => mkdir(directory + '/' + path, { recursive: true })));
 let previous = {};
 try {

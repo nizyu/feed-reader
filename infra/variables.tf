@@ -11,12 +11,12 @@ variable "name_prefix" {
 
 variable "site_directory" {
   type        = string
-  description = "Path to the dist directory built from the application"
+  description = "Path to the built site directory (work/artifact/site)"
 }
 
 variable "feed_collector_directory" {
   type        = string
-  description = "Path to .reader/feed-deploy from npm run build"
+  description = "Path to work/artifact/feed-collector from npm run build"
 }
 
 variable "archive_output_directory" {
@@ -55,7 +55,7 @@ variable "cloudfront_aliases" {
 variable "recommendations_directory" {
   type        = string
   default     = null
-  description = "Path to .reader/deploy built by npm run build:recommend. Required when recommendations are configured."
+  description = "Path to work/artifact/recommendations built by npm run build:recommend. Required when recommendations are configured."
 }
 
 variable "feeds" {
@@ -78,8 +78,8 @@ variable "feeds" {
 
 variable "recommendations" {
   type = object({
-    region           = string
-    modelId          = string
+    region           = optional(string, "us-east-1")
+    modelId          = optional(string, "us.openai.gpt-6-luna")
     preferencePrompt = string
   })
   sensitive   = true

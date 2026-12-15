@@ -3,15 +3,14 @@ import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { dailyUrl, snapshotKey } from './feed-config.mjs';
 import { readReaderConfig, requireOutputBucket } from './reader-config.mjs';
 import { readS3Json } from './s3-json.mjs';
-import { generateRecommendations, validateConfig } from './recommendations.mjs';
+import { generateRecommendations, resolveRecommendationsConfig } from './recommendations.mjs';
 
 const s3 = new S3Client();
 
 export async function handler() {
   const settings = await readReaderConfig({ s3 });
   const Bucket = requireOutputBucket(settings);
-  const config = settings.recommendations;
-  validateConfig(config);
+  const config = resolveRecommendationsConfig(settings.recommendations);
   const bedrock = new BedrockRuntimeClient({ region: config.region });
   try {
     const snapshot = await readS3Json(s3, Bucket, snapshotKey);
