@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { generateRecommendations, resolveRecommendationsConfig } from '../server/recommendations.mjs';
+
+const now = Date.parse('2026-12-15T10:00:00Z');
+const config = { modelId: 'openai.gpt-oss-20b-1:0', preferencePrompt: 'private test preference' };
+const articles = [
+  { title: 'IAM release', excerpt: 'IAM excerpt', url: 'https://example.test/iam', published: now - 1000 },
+  { title: 'SLO tooling', excerpt: 'SLO excerpt', url: 'https://example.test/slo', published: now - 2000 },
+];
+
+function response(text, stopReason = 'end_turn') {
+  return {
+    stopReason,
+    $metadata: { requestId: 'fixture-request' },
+    output: { message: { content: [
+      { reasoningContent: { reasoningText: { text: 'excluded reasoning' } } },
+      { text },
+    ] } },
+  };
+}
+
+function stubInference(t, ...replies) {
+  const infer = t.mock.fn(async () => {
+    assert.ok(replies.length, 'unexpected inference request');
+    return replies.shift();
+  });
+  return {
+    infer,
+    requests: () => {
+      assert.equal(replies.length, 0, 'expected all replies to be consumed');
+      return infer.mock.calls.map(call => call.arguments[0]);
+    },
+  };
+}
+
+test('defaults the region and model while requiring a preference prompt', () => {
+  assert.deepEqual(resolveRecommendationsConfig({ preferencePrompt: 'SRE' }), {
+    region: 'us-east-1',
+    modelId: 'us.openai.gpt-6-luna',
+    preferencePrompt: 'SRE',
+  });
+  assert.throws(() => resolveRecommendationsConfig({}), /preferencePrompt/);
+});
+
+test('gpt-oss uses JSON first, preserves ranking and keeps preferences out of descriptions', async t => {
+  const { infer, requests } = stubInference(t,
+    response('{"recommendations":[{"id":"2"},{"id":"1"}]}'),
+    response('{"recommendations":[{"id":"1","reason":"IAM notes"},{"id":"2","reason":"SLO notes"}]}'));
+  const digest = await generateRecommendations({ articles, config, infer, now });
+  assert.equal(digest.count, 2);
+  assert.match(digest.xml, /SLO notes.*IAM notes/);
+  assert.doesNotMatch(digest.xml, /private test preference|excluded reasoning/);
+  const [selection, descriptions] = requests();
+  for (const request of [selection, descriptions]) {
+    assert.match(request.system[0].text, /JSON/);
+    assert.equal(request.outputConfig, undefined);
+  }
+  assert.match(selection.messages[0].content[0].text, /private test preference/);
+  assert.doesNotMatch(descriptions.messages[0].content[0].text, /private test preference/);
+});
+
+test('gpt-oss switches only the stage whose JSON fails validation', async t => {
+  const { infer, requests } = stubInference(t,
+    response('{"recommendations":[{"id":"99"}]}'),
+    response('1'),
+    response('{"recommendations":[{"id":"2","reason":"wrong article"}]}'),
+    response('IAM notes'));
+  const digest = await generateRecommendations({ articles, config, infer, now });
+  assert.equal(digest.count, 1);
+  assert.match(digest.xml, /IAM notes/);
+  assert.doesNotMatch(digest.xml, /wrong article/);
+  const [selectionJson, selectionText, descriptionsJson, descriptionText] = requests();
+  assert.match(selectionJson.system[0].text, /JSON/);
+  assert.match(selectionText.system[0].text, /NONE/);
+  assert.match(descriptionsJson.system[0].text, /JSON/);
+  assert.doesNotMatch(descriptionText.system[0].text, /JSON/);
+  assert.deepEqual(Object.keys(JSON.parse(descriptionText.messages[0].content[0].text)), ['title', 'excerpt']);
+});
+
+test('an empty JSON selection skips description generation', async t => {
+  const { infer, requests } = stubInference(t, response('{"recommendations":[]}'));
+  const digest = await generateRecommendations({ articles, config, infer, now });
+  assert.equal(digest.count, 0);
+  assert.doesNotMatch(digest.xml, /<item>/);
+  assert.equal(requests().length, 1);
+});
+
+test('old and future articles are ignored and duplicate URLs appear once', async t => {
+  const { infer, requests } = stubInference(t, response('{"recommendations":[]}'));
+  await generateRecommendations({ config, infer, now, articles: [
+    articles[0],
+    { ...articles[0], title: 'duplicate', published: now - 2000 },
+    { ...articles[1], published: now - 86_400_001 },
+    { ...articles[1], published: now + 1 },
+  ] });
+  const [selection] = requests();
+  const { candidates } = JSON.parse(selection.messages[0].content[0].text);
+  assert.deepEqual(candidates.map(({ id, title }) => ({ id, title })), [{ id: '1', title: 'IAM release' }]);
+});
+
+test('guardrail stops fail without trying another output format', async t => {
+  const { infer, requests } = stubInference(t, response('', 'guardrail_intervened'));
+  await assert.rejects(generateRecommendations({ articles, config, infer, now }), /guardrail_intervened/);
+  assert.equal(requests().length, 1);
+});
+
+test('other models keep structured output and retry a truncated response', async t => {
+  const { infer, requests } = stubInference(t, response('{"recommendations":', 'max_tokens'),
+    response('{"recommendations":[{"id":"1"}]}'),
+    response('{"recommendations":[{"id":"1","reason":"IAM notes"}]}'));
+  const digest = await generateRecommendations({
+    articles, config: { ...config, modelId: 'us.openai.gpt-6-luna' }, infer, now,
+  });
+  assert.equal(digest.count, 1);
+  const calls = requests();
+  assert.deepEqual(calls.map(request => request.inferenceConfig.maxTokens), [2048, 4096, 2048]);
+  assert.ok(calls.every(request => request.outputConfig.textFormat.type === 'json_schema'));
+});

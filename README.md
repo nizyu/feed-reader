@@ -75,6 +75,10 @@ npm run feeds:refresh
 | `recommendations.preferencePrompt` | ダイジェストを有効にする場合に必須。既定値なし |
 | `outputBucket` | ローカルでは不要。TerraformがLambda用の非公開設定に配信用バケット名を設定 |
 
+## テスト
+
+`npm test` で、推薦のJSON検証と代替出力、設定ファイルの読み込み、フィード収集と失敗時の保持を確認できます。テストはAWSや外部フィードに接続しません。
+
 ## AWSへデプロイ
 
 このリポジトリでテストする場合は `work/infra/` をTerraformルートにします。本番などで別リポジトリからデプロイする場合も、同じモジュールを利用できます。
