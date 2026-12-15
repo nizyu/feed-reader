@@ -3,7 +3,7 @@ import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { dailyUrl, snapshotKey } from './feed-config.mjs';
 import { readReaderConfig, requireOutputBucket } from './reader-config.mjs';
 import { readS3Json } from './s3-json.mjs';
-import { generateRecommendations, resolveRecommendationsConfig } from './recommendations.mjs';
+import { BedrockOutputError, generateRecommendations, resolveRecommendationsConfig } from './recommendations.mjs';
 
 const s3 = new S3Client();
 
@@ -31,6 +31,7 @@ export async function handler() {
   } catch (error) {
     console.error('RSS generation or publication failed', {
       name: error.name,
+      ...(error instanceof BedrockOutputError ? { detail: error.message } : {}),
       status: error.$metadata?.httpStatusCode,
       requestId: error.$metadata?.requestId,
     });

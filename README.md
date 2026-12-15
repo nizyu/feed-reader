@@ -28,6 +28,14 @@ npm run dev
 
 AIダイジェストも試す場合は `recommendations.preferencePrompt` を編集し、Bedrockを呼び出せるAWS認証情報で `npm run recommend` を実行します。ダイジェストは `work/data/daily.xml` に保存されます。`npm run dev:recommend` で収集、生成、開発サーバーの起動をまとめて実行できます。
 
+### Bedrockがアクセスを拒否する場合
+
+ローカルで `AccessDeniedException` が出た場合は、まず `aws sts get-caller-identity` を同じ `AWS_PROFILE` で実行し、想定したAWSアカウントとロールか確認します。ローカルではその認証主体に `bedrock:InvokeModel` が必要です。既定の `us.openai.gpt-6-luna` には、米国内クロスリージョン推論プロファイルと、送信元・送信先リージョンの基盤モデルに対する権限が必要です。AWS OrganizationsのSCPや権限境界で拒否されていないかも確認してください。初回利用時はアカウント側のモデル利用開始手続きも確認します。[クロスリージョン推論のIAM要件](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)・[Bedrockのモデルアクセス](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)
+
+`npm run recommend` は失敗した処理とAWSのリクエストIDを表示します。アクセス拒否の場合はAWSのエラーメッセージも表示します。エラーが `read configuration` で起きる場合は、S3から設定を読む主体にその設定ファイルへの `s3:GetObject` があるか確認してください。
+
+Bedrockが途中で切れた出力や不正なJSONを返した場合、記事の選定または説明生成を出力上限を増やして1回だけ再試行します。再試行も失敗した場合は、失敗した段階と停止理由を表示し、前回のダイジェストを保持します。
+
 ### 環境変数
 
 | 環境変数 | 既定値・省略時の動作 | 用途 |
