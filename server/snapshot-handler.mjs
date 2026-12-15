@@ -1,5 +1,5 @@
 import { DeleteObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { snapshotKey } from './feed-config.mjs';
+import { loadFeeds, snapshotKey } from './feed-config.mjs';
 import { isSnapshotKey, refreshSnapshots } from './snapshots.mjs';
 import { readS3Json } from './s3-json.mjs';
 
@@ -21,7 +21,7 @@ async function removeObsoleteSnapshots(feeds) {
 }
 
 export async function handler() {
-  const feeds = await readS3Json(s3, Bucket, process.env.FEED_CONFIG_KEY);
+  const feeds = await loadFeeds({ s3 });
   const previous = await readS3Json(s3, Bucket, snapshotKey);
   const { snapshot, failed } = await refreshSnapshots({
     feeds, previous,
@@ -34,5 +34,6 @@ export async function handler() {
     Bucket, Key: snapshotKey, Body: JSON.stringify(snapshot), ContentType: 'application/json',
   }));
   console.log('Feed snapshots published', { failed });
-  if (feeds.length && failed === feeds.length) throw new Error('Could not refresh any external feeds.');
+  const externalCount = feeds.filter(feed => /^https?:\/\//i.test(feed.url)).length;
+  if (externalCount && failed === externalCount) throw new Error('Could not refresh any external feeds.');
 }

@@ -39,7 +39,7 @@ resource "aws_s3_object" "recommendations_config" {
   count        = local.recommendations_enabled ? 1 : 0
   bucket       = aws_s3_bucket.site.id
   key          = local.recommendations_config_key
-  content      = jsonencode(var.recommendations)
+  content      = jsonencode({ recommendations = var.recommendations })
   content_type = "application/json"
 }
 
@@ -120,9 +120,9 @@ resource "aws_lambda_function" "recommendations" {
 
   environment {
     variables = {
-      RECOMMENDATIONS_BUCKET     = aws_s3_bucket.site.id
-      RECOMMENDATIONS_KEY        = local.recommendations_key
-      RECOMMENDATIONS_CONFIG_KEY = local.recommendations_config_key
+      RECOMMENDATIONS_BUCKET = aws_s3_bucket.site.id
+      RECOMMENDATIONS_KEY    = local.recommendations_key
+      READER_CONFIG_URI      = "s3://${aws_s3_bucket.site.id}/${local.recommendations_config_key}"
     }
   }
   depends_on = [aws_iam_role_policy.recommendations]

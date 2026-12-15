@@ -1,14 +1,16 @@
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { snapshotKey } from './feed-config.mjs';
+import { readReaderConfig } from './reader-config.mjs';
 import { readS3Json } from './s3-json.mjs';
-import { generateRecommendations } from './recommendations.mjs';
+import { generateRecommendations, validateConfig } from './recommendations.mjs';
 
 const s3 = new S3Client();
 const Bucket = process.env.RECOMMENDATIONS_BUCKET;
 
 export async function handler() {
-  const config = await readS3Json(s3, Bucket, process.env.RECOMMENDATIONS_CONFIG_KEY);
+  const { recommendations: config } = await readReaderConfig({ s3 });
+  validateConfig(config);
   const bedrock = new BedrockRuntimeClient({ region: config.region });
   try {
     const snapshot = await readS3Json(s3, Bucket, snapshotKey);

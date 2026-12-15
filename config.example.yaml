@@ -1,4 +1,5 @@
-# Copy this file into the deployment repository. Keep private feed URLs and preferences out of public Git.
+# Copy to config.yaml for local development or in the deployment repository.
+# Keep your config.yaml private.
 feeds:
   # id is stable and becomes part of the public snapshot URL.
   - id: zenn

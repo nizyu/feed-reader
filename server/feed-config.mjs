@@ -1,21 +1,14 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readReaderConfig } from './reader-config.mjs';
 
 export const dailyUrl = '/summaries/daily.xml';
 export const dailyFeed = { name: '今日のおすすめ', url: dailyUrl, showDescription: true };
 export const snapshotKey = 'private/feed-snapshot.json';
 
-export async function loadFeeds() {
-  let contents;
-  try {
-    contents = await readFile('.reader/feeds.json', 'utf8');
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    contents = await readFile('feeds.example.json', 'utf8');
-  }
-  const feeds = JSON.parse(contents);
+export async function loadFeeds(options) {
+  const { feeds } = await readReaderConfig(options);
   if (!Array.isArray(feeds)) throw new Error('Expected a feed configuration array.');
-  return feeds.map(feed => {
+  const normalized = feeds.map(feed => {
     if (typeof feed?.name !== 'string' || typeof feed.url !== 'string') {
       throw new Error('Each feed requires a name and URL.');
     }
@@ -32,6 +25,10 @@ export async function loadFeeds() {
     }
     return { name, url: local.pathname + local.search, path: local.pathname + local.search };
   });
+  if (new Set(normalized.map(feed => feed.path)).size !== normalized.length) {
+    throw new Error('Feed IDs and local paths must be unique.');
+  }
+  return normalized;
 }
 
 export function publishedFeeds(feeds) {
