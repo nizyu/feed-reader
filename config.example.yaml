@@ -1,14 +1,18 @@
-# Copy to config.yaml for local development or in the deployment repository.
-# Keep your config.yaml private.
+# ローカル実行用。アプリのルートに config.yaml としてコピーします。
+# READER_CONFIG_URI を指定すると、別のファイルや非公開S3の設定も使えます。
+# 収集結果とダイジェストは .reader/ に保存されます。
 feeds:
   # id is stable and becomes part of the public snapshot URL.
   - id: zenn
     # This display name is published.
     name: Zenn
-    # The collector reads this URL from a private S3 object.
+    # 収集コマンドが取得する購読元URLです。
     url: https://zenn.dev/feed
+  # アプリに同梱したローカル確認用のRSSです。
+  - name: サンプル
+    url: /sample.xml
 
-# Remove this section to disable digest generation.
+# ローカルで npm run recommend を実行する場合に設定します。
 recommendations:
   region: us-east-1
   # Model options for us-east-1:

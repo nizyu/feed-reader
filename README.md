@@ -17,6 +17,8 @@ npm run dev
 
 AIダイジェストを試す場合は、同じファイルの `recommendations` を設定し、`npm run recommend` を実行します。`npm run dev:recommend` は収集、ダイジェスト生成、開発サーバー起動を順に行います。
 
+`config.example.yaml` はローカル用、`config.aws.example.yaml` はデプロイ用リポジトリのTerraform入力用です。
+
 ### 環境変数
 
 | 変数 | 用途 |
@@ -58,7 +60,7 @@ npm run feeds:refresh
 
 ## AWSへのデプロイ
 
-別リポジトリでAWSプロバイダー、認証情報、Terraform stateを管理します。アプリをデプロイ用リポジトリの `artifacts/feed-reader/` にチェックアウトし、モジュールと同じコミットで `npm ci && npm run build` を実行します。購読先とAIの好みは `config.example.yaml` をデプロイ用リポジトリにコピーした `config.yaml` で管理します。AIダイジェストを有効にするときは `npm run build:recommend` も実行します。
+別リポジトリでAWSプロバイダー、認証情報、Terraform stateを管理します。アプリをデプロイ用リポジトリの `artifacts/feed-reader/` にチェックアウトし、モジュールと同じコミットで `npm ci && npm run build` を実行します。購読先とAIの好みは、AWS用サンプル `config.aws.example.yaml` をデプロイ用リポジトリにコピーした `config.yaml` で管理します。AIダイジェストを有効にするときは `npm run build:recommend` も実行します。
 
 ```hcl
 provider "aws" {
