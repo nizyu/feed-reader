@@ -1,8 +1,9 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dataDirectory as directory } from '../work-paths.mjs';
 import { randomUUID } from 'node:crypto';
-import { loadFeeds, snapshotKey } from './feed-config.mjs';
+import { normalizeFeeds, snapshotKey } from './feed-config.mjs';
 import { isSnapshotKey, refreshSnapshots } from './snapshots.mjs';
+import { normalizeFeedCollection, readReaderConfig } from './reader-config.mjs';
 import { loadExtractors } from './feed-extractors.mjs';
 
 await Promise.all(['feeds', 'private'].map(path => mkdir(directory + '/' + path, { recursive: true })));
@@ -18,9 +19,12 @@ async function publish(key, contents) {
   await writeFile(temporary, contents);
   await rename(temporary, path);
 }
-const feeds = await loadFeeds();
+const config = await readReaderConfig();
+const feeds = normalizeFeeds(config.feeds);
 const extractors = await loadExtractors();
-const { snapshot, failed, extractionFailed } = await refreshSnapshots({ feeds, previous, publish, extractors });
+const { snapshot, failed, extractionFailed } = await refreshSnapshots({ feeds, previous, publish, extractors,
+  feedCollection: normalizeFeedCollection(config.feedCollection),
+});
 const active = new Set(feeds.map(feed => feed.path.slice(1)));
 for (const file of await readdir(directory + '/feeds')) {
   const key = 'feeds/' + file;

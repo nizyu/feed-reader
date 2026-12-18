@@ -50,3 +50,15 @@ export function requireOutputBucket(config) {
   }
   return config.outputBucket;
 }
+
+export function normalizeFeedCollection(value = {}) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('feedCollection must be an object.');
+  }
+  for (const key of ['maxPages', 'timeoutMs', 'maxResponseBytes', 'maxArticleAgeDays']) {
+    if (value[key] !== undefined && (!Number.isSafeInteger(value[key]) || value[key] < 1)) {
+      throw new Error(`feedCollection.${key} must be a positive integer.`);
+    }
+  }
+  return value;
+}

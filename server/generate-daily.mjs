@@ -22,7 +22,7 @@ try {
   operation = `call Bedrock (${config.modelId}, ${config.region})`;
   client = new BedrockRuntimeClient({ region: config.region });
   const { xml, count } = await generateRecommendations({
-    config, articles, infer: request => sendRecommendationRequest(client, request),
+    config, articles, infer: request => sendRecommendationRequest(client, request, config.timeoutMs),
   });
   operation = 'write digest';
   const lock = dailyFile + '.lock';

@@ -26,8 +26,7 @@ function normalizeArticle({ entryKey, url, title, published, excerpt }, feed, ba
   };
 }
 
-export async function collectFeed(feed, extract) {
-  const response = await fetchFeed(feed.url);
+async function collectPage(feed, extract, response) {
   const xml = response.body.toString('utf8');
   if (/<!DOCTYPE/i.test(xml) || XMLValidator.validate(xml) !== true) {
     throw new Error('Invalid feed XML');
@@ -35,6 +34,8 @@ export async function collectFeed(feed, extract) {
   const data = parser.parse(xml);
   const entries = data.rss?.channel?.item ?? data.RDF?.item ?? data.feed?.entry;
   if (!entries && !data.rss?.channel && !data.RDF && !data.feed) throw new Error('Unsupported feed');
+  const links = (data.feed ?? data.rss?.channel ?? data.RDF)?.link;
+  const next = links?.find(link => link?.['@_rel'] === 'next')?.['@_href'];
   const articles = [];
   for (const entry of entries ?? []) {
     if (!entry) continue;
@@ -52,7 +53,7 @@ export async function collectFeed(feed, extract) {
       continue;
     }
   }
-  if (extract === undefined) return { articles, candidates: articles };
+  if (extract === undefined) return { articles, next, candidates: articles };
   try {
     const result = await extract({ entries: entries ?? [], url: response.url });
     if (!Array.isArray(result)) throw new Error('Feed extractor must return an array');
@@ -69,10 +70,45 @@ export async function collectFeed(feed, extract) {
     return { articles, candidates };
   } catch {
     // Standard articles are still usable when only the AI extractor fails.
-    return { articles, candidates: undefined };
+    return { articles, next, candidates: undefined };
   }
 }
 
+
+export async function collectFeed(feed, extract, { maxPages = 5, timeoutMs, maxResponseBytes } = {}) {
+  const articles = new Map();
+  const candidates = new Map();
+  const visited = new Set();
+  let extractionFailed = false;
+  let url = new URL(feed.url);
+  let origin;
+  for (let page = 0; page < maxPages; page++) {
+    url.hash = '';
+    if (visited.has(url.href)) break;
+    visited.add(url.href);
+    const response = await fetchFeed(url.href, { timeoutMs, maxResponseBytes, followRedirects: page === 0 });
+    const base = new URL(response.url);
+    base.hash = '';
+    origin ??= base.origin;
+    visited.add(base.href);
+    const result = await collectPage(feed, extract, response);
+    for (const article of result.articles) {
+      if (!articles.has(article.url)) articles.set(article.url, article);
+    }
+    extractionFailed ||= result.candidates === undefined;
+    for (const candidate of result.candidates ?? []) {
+      if (!candidates.has(candidate.entryKey)) candidates.set(candidate.entryKey, candidate);
+    }
+    if (!result.next) break;
+    try {
+      url = new URL(result.next, base);
+    } catch {
+      break;
+    }
+    if (!['http:', 'https:'].includes(url.protocol) || url.origin !== origin || url.username || url.password) break;
+  }
+  return { articles: [...articles.values()], candidates: extractionFailed ? undefined : [...candidates.values()] };
+}
 
 export function rss(title, items, updatedAt) {
   const namespaces = items.some(item => item['dc:source'])

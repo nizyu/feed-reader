@@ -17,6 +17,11 @@ feeds:
 
 # AWSでAIダイジェストを使わない場合は、このセクションを削除します。
 recommendations:
+  # Bedrockの呼び出し1回あたりのタイムアウト（ミリ秒）。既定値は150000です。
+  # timeoutMs: 150000
+  # 通常リクエストとJSON再試行の出力トークン上限です。
+  # maxTokens: 2048
+  # retryMaxTokens: 4096
   # 省略時のリージョンは us-east-1 です。
   # region: us-east-1
   # Model options for us-east-1:
@@ -42,3 +47,10 @@ recommendations:
   # 任意。公開用の紹介文の文体や着眼点を調整します。既定値は空です。
   # descriptionInstructions: |-
   #   記事を読むと何が分かるかを、SRE向けに日本語の短い一文で書く。
+
+# 外部フィードの収集設定。各項目は省略できます。
+# feedCollection:
+#   maxPages: 5                 # 初回を含む、フィードごとの最大ページ数
+#   timeoutMs: 8000             # 1ページの取得タイムアウト（ミリ秒）
+#   maxResponseBytes: 2000000    # 1ページの最大レスポンスサイズ（バイト）
+#   maxArticleAgeDays: 7         # 設定例。省略時は日付による除外なし

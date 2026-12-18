@@ -45,6 +45,7 @@ module "feed_reader" {
   feed_collector_directory  = "${local.artifacts}/feed-collector"
   archive_output_directory  = "${local.artifacts}/archives"
   feeds                     = local.reader.feeds
+  feed_collection           = try(local.reader.feedCollection, {})
   recommendations           = local.digest
   recommendations_directory = local.digest == null ? null : "${local.artifacts}/recommendations"
 

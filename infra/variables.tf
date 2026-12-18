@@ -86,6 +86,9 @@ variable "recommendations" {
     maxCandidates           = optional(number, 100)
     maxRecommendations      = optional(number, 3)
     historyDays             = optional(number, 7)
+    timeoutMs               = optional(number, 150000)
+    maxTokens               = optional(number, 2048)
+    retryMaxTokens          = optional(number, 4096)
   })
   sensitive   = true
   default     = null
@@ -109,9 +112,29 @@ variable "recommendations" {
 
   validation {
     condition = var.recommendations == null ? true : alltrue([
-      for limit in [var.recommendations.maxCandidates, var.recommendations.maxRecommendations, var.recommendations.historyDays] :
+      for limit in [var.recommendations.maxCandidates, var.recommendations.maxRecommendations, var.recommendations.historyDays, var.recommendations.timeoutMs, var.recommendations.maxTokens, var.recommendations.retryMaxTokens] :
       limit >= 1 && limit <= 9007199254740991 && floor(limit) == limit
     ])
-    error_message = "maxCandidates, maxRecommendations, and historyDays must be positive safe integers."
+    error_message = "Numeric recommendation limits must be positive safe integers."
+  }
+}
+
+variable "feed_collection" {
+  description = "Private feed collection settings. Omitted fields use the application defaults."
+  type = object({
+    maxPages          = optional(number)
+    timeoutMs         = optional(number)
+    maxResponseBytes  = optional(number)
+    maxArticleAgeDays = optional(number)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition = alltrue([
+      for value in values(var.feed_collection) :
+      value == null ? true : value >= 1 && value == floor(value) && value <= 9007199254740991
+    ])
+    error_message = "Feed collection settings must be positive safe integers."
   }
 }

@@ -43,6 +43,9 @@ test('defaults the region and model while requiring the unified selection prompt
     maxCandidates: 100,
     maxRecommendations: 3,
     historyDays: 7,
+    timeoutMs: 150_000,
+    maxTokens: 2048,
+    retryMaxTokens: 4096,
   });
   for (const legacy of [{}, { selectionPrompt: '  ' }, { preferencePrompt: 'SRE', selectionInstructions: 'Prioritize incidents' }]) {
     assert.throws(() => resolveRecommendationsConfig(legacy), /selectionPrompt/);
