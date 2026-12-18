@@ -89,7 +89,7 @@ resource "aws_s3_bucket_policy" "site" {
 
 locals {
   dist = var.site_directory
-  public_feeds = nonsensitive([for feed in var.feeds : merge(
+  public_feeds = nonsensitive([for feed in module.reader_config.feeds : merge(
     {
       name = feed.name
       url  = "/feeds/${feed.id}.xml"

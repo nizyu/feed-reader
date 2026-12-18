@@ -14,8 +14,8 @@ resource "aws_s3_object" "feed_config" {
   bucket = aws_s3_bucket.site.id
   key    = local.feed_config_key
   content = jsonencode({
-    feeds          = var.feeds
-    feedCollection = { for key, value in var.feed_collection : key => value if value != null }
+    feeds          = module.reader_config.feeds
+    feedCollection = { for key, value in module.reader_config.feed_collection : key => value if value != null }
     outputBucket   = aws_s3_bucket.site.id
   })
   content_type = "application/json"

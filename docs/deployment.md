@@ -33,9 +33,7 @@ provider "aws" {
 }
 
 locals {
-  reader    = yamldecode(file("${path.module}/config.yaml"))
   artifacts = abspath("${path.root}/../artifact")
-  digest    = try(local.reader.recommendations, null)
 }
 
 module "feed_reader" {
@@ -44,10 +42,8 @@ module "feed_reader" {
   site_directory            = "${local.artifacts}/site"
   feed_collector_directory  = "${local.artifacts}/feed-collector"
   archive_output_directory  = "${local.artifacts}/archives"
-  feeds                     = local.reader.feeds
-  feed_collection           = try(local.reader.feedCollection, {})
-  recommendations           = local.digest
-  recommendations_directory = local.digest == null ? null : "${local.artifacts}/recommendations"
+  reader_config_yaml        = file("${path.module}/config.yaml")
+  recommendations_directory = "${local.artifacts}/recommendations"
 
   # 閲覧時の認証などを使う場合は、発行済みLambda@EdgeバージョンのARNを設定します。
   # viewer_request_lambda_arn = aws_lambda_function.viewer_auth.qualified_arn
@@ -61,6 +57,8 @@ output "url" {
   value = module.feed_reader.url
 }
 ```
+
+既存の呼び出しでは、個別の `feeds`・`feed_collection`・`recommendations` を `reader_config_yaml` に置き換えます。
 
 別のデプロイ用リポジトリから使う場合は、`source` を `git::https://github.com/nizyu/feed-reader.git//infra?ref=<commit-sha>` に変更します。モジュールと同じリビジョンで成果物をビルドし、`local.artifacts` をその成果物があるディレクトリに変更してください。
 
