@@ -1,3 +1,4 @@
+import { FeedCollectionError } from './fetch-feed.mjs';
 import { collectFeed, rss } from './feed-xml.mjs';
 
 export function isSnapshotKey(key) {
@@ -17,13 +18,16 @@ export async function refreshSnapshots({ feeds, previous, publish, extractors = 
     let candidates;
     if (result.status === 'rejected') {
       failed++;
-      console.warn('Feed retrieval or parsing failed', { id: feed.id });
+      const diagnostic = result.reason instanceof FeedCollectionError
+        ? result.reason.diagnostic
+        : { stage: 'collection', reason: 'unexpected-error' };
+      console.warn('Feed retrieval or parsing failed', { id: feed.id, ...diagnostic });
     } else {
       const { articles } = result.value;
       candidates = result.value.candidates;
       if (candidates === undefined) {
         extractionFailed++;
-        console.warn('Digest candidate extraction failed', { id: feed.id });
+        console.warn('Digest candidate extraction failed', { id: feed.id, ...result.value.extractionFailure });
       }
       const items = articles.filter(withinAge).map(({ title, url, published }) => ({
         title, link: url, ...(published === null ? {} : { pubDate: new Date(published).toUTCString() }),

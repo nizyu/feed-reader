@@ -1,5 +1,15 @@
 # トラブルシュート
 
+## フィードの収集に失敗する場合
+
+ローカルでは `npm run feeds:refresh` の出力、AWSでは収集LambdaのCloudWatch Logsで、対象のフィードIDと `stage`、`reason`、`page` を確認します。ページ番号は1から始まります。
+
+- `request` の `http-status` は配信元のHTTPステータスを示します。`pagination-redirect` は2ページ目以降でリダイレクト応答が返ったことを示します。
+- `timeout` には `timeoutMs`、`response-body` の `size-limit` には読み取ったバイト数と `maxResponseBytes` が付きます。
+- `xml` の `invalid-xml` では行と列を確認できます。`extractor` はAIダイジェスト用の専用抽出で起きたエラーです。
+
+購読元URL、レスポンス本文、元の例外メッセージはログに含めません。
+
 ## Bedrockがアクセスを拒否する場合
 
 ローカルで `AccessDeniedException` が出た場合は、まず `aws sts get-caller-identity` を同じ `AWS_PROFILE` で実行し、想定したAWSアカウントとロールか確認します。ローカルではその認証主体に `bedrock:InvokeModel` が必要です。既定の `us.openai.gpt-6-luna` には、米国内クロスリージョン推論プロファイルと、送信元・送信先リージョンの基盤モデルに対する権限が必要です。AWS OrganizationsのSCPや権限境界で拒否されていないかも確認してください。初回利用時はアカウント側のモデル利用開始手続きも確認します。[クロスリージョン推論のIAM要件](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)・[Bedrockのモデルアクセス](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)

@@ -30,7 +30,7 @@ test('a successful feed is published, a failing one retains its snapshot, and re
   });
   assert.equal(failed, 1);
   assert.equal(extractionFailed, 0);
-  assert.deepEqual(warn.mock.calls[0].arguments, ['Feed retrieval or parsing failed', { id: failing.id }]);
+  assert.deepEqual(warn.mock.calls[0].arguments, ['Feed retrieval or parsing failed', { id: failing.id, stage: 'request', reason: 'http-status', status: 503, page: 1 }]);
   assert.equal(fetch.mock.callCount(), 2);
   assert.deepEqual(snapshot[failing.path], retained);
   assert.equal(snapshot['/feeds/removed.xml'], undefined);
@@ -88,8 +88,8 @@ test('extractors split only private candidates and extraction failures still pub
   assert.equal(failed, 0);
   assert.equal(extractionFailed, 2);
   assert.deepEqual(warn.mock.calls.map(call => call.arguments), [
-    ['Digest candidate extraction failed', { id: failing.id }],
-    ['Digest candidate extraction failed', { id: firstRun.id }],
+    ['Digest candidate extraction failed', { id: failing.id, stage: 'extractor', reason: 'extractor-error', page: 1 }],
+    ['Digest candidate extraction failed', { id: firstRun.id, stage: 'extractor', reason: 'extractor-error', page: 1 }],
   ]);
   assert.equal(fetch.mock.callCount(), 4);
   assert.deepEqual(snapshot[failing.path], retained);
@@ -153,4 +153,21 @@ test('Atom paging respects the page limit and does not fetch cross-origin links'
   next = 'https://other.example/feed';
   await collectFeed(feed);
   assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('collection diagnostics identify a failed page without logging upstream content or URLs', async t => {
+  const feed = makeFeed('paged');
+  t.mock.method(globalThis, 'fetch', async url => fixtureResponse(url, url === feed.url
+    ? '<feed><link rel="next" href="?page=2&amp;token=private"/></feed>'
+    : '<rss><channel><private-field></channel></rss>'));
+  const warn = t.mock.method(console, 'warn', () => {});
+  const { failed } = await refreshSnapshots({ feeds: [feed], previous: {}, publish: t.mock.fn() });
+  assert.equal(failed, 1);
+  const [message, diagnostic] = warn.mock.calls[0].arguments;
+  assert.equal(message, 'Feed retrieval or parsing failed');
+  assert.equal(diagnostic.stage, 'xml');
+  assert.equal(diagnostic.reason, 'invalid-xml');
+  assert.equal(diagnostic.page, 2);
+  assert.equal(diagnostic.line, 1);
+  assert.doesNotMatch(JSON.stringify(diagnostic), /private|example\.test/);
 });
