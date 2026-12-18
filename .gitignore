@@ -4,6 +4,12 @@ cdk.out/
 .terraform/
 *.tfstate*
 *.tfvars
+*.tfvars.json
+*.tfplan
+tfplan
+.env
+.env.*
+!.env.example
 api-dist/
 
 .reader/

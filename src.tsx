@@ -143,7 +143,7 @@ function App(){
   return (
     <main>
       <header className="page-header">
-        <h1>読む棚</h1>
+        <h1>feed-reader</h1>
       </header>
       <div className="reader" data-view={showingArticles ? 'articles' : 'feeds'}>
         <nav className="feed-pane" aria-labelledby="feeds-heading">
