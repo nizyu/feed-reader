@@ -115,7 +115,7 @@ resource "aws_lambda_function" "recommendations" {
   count            = local.recommendations_enabled ? 1 : 0
   function_name    = local.recommendations_name
   role             = aws_iam_role.recommendations[0].arn
-  runtime          = "nodejs22.x"
+  runtime          = "nodejs26.x"
   handler          = "handler.handler"
   filename         = data.archive_file.recommendations[0].output_path
   source_code_hash = data.archive_file.recommendations[0].output_base64sha256

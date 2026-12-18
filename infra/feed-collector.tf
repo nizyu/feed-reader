@@ -68,7 +68,7 @@ resource "aws_iam_role_policy" "feed_collector" {
 resource "aws_lambda_function" "feed_collector" {
   function_name    = local.feed_collector_name
   role             = aws_iam_role.feed_collector.arn
-  runtime          = "nodejs22.x"
+  runtime          = "nodejs26.x"
   handler          = "handler.handler"
   filename         = data.archive_file.feed_collector.output_path
   source_code_hash = data.archive_file.feed_collector.output_base64sha256
