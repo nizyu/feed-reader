@@ -2,10 +2,16 @@ name: Publish release
 on:
   push:
     tags: ['v*']
+  release:
+    types: [published]
+concurrency:
+  group: publish-feed-reader-${{ github.ref_name }}
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
   release:
+    if: startsWith(github.ref_name, 'v')
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
@@ -36,4 +42,17 @@ jobs:
         run: |
           tar -czf feed-reader.tar.gz -C work/artifact site feed-collector recommendations
           sha256sum feed-reader.tar.gz > feed-reader.tar.gz.sha256
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes feed-reader.tar.gz feed-reader.tar.gz.sha256
+          if gh release view "$GITHUB_REF_NAME" --json assets > release.json; then
+            if jq -e 'any(.assets[]; .name == "feed-reader.tar.gz")' release.json >/dev/null; then
+              if jq -e 'any(.assets[]; .name == "feed-reader.tar.gz.sha256")' release.json >/dev/null; then
+                exit 0
+              fi
+              gh release download "$GITHUB_REF_NAME" --pattern feed-reader.tar.gz --clobber
+              sha256sum feed-reader.tar.gz > feed-reader.tar.gz.sha256
+              gh release upload "$GITHUB_REF_NAME" feed-reader.tar.gz.sha256
+            else
+              gh release upload "$GITHUB_REF_NAME" feed-reader.tar.gz feed-reader.tar.gz.sha256 --clobber
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes feed-reader.tar.gz feed-reader.tar.gz.sha256
+          fi
