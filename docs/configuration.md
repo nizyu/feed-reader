@@ -83,10 +83,10 @@ npm run feeds:refresh
 | `recommendations.maxCandidates` | 省略可。既定値は `100`。直近24時間の重複を除いた記事から、新しい順にAIへ渡す候補数の上限 |
 | `recommendations.maxRecommendations` | 省略可。既定値は `3`。ダイジェストで選ぶ記事数の上限 |
 | `recommendations.historyDays` | 省略可。既定値は `7`。ダイジェストの保持期間を日数（正の整数）で指定 |
-| `recommendations.descriptionInstructions` | 省略可。既定値は空。公開用の紹介文の文体や着眼点 |
+| `recommendations.descriptionInstructions` | 省略可。既定値は空。公開用の紹介文の文体・着眼点・改行を含む構成 |
 | `outputBucket` | ローカルでは不要。TerraformがLambda用の非公開設定に配信用バケット名を設定 |
 
-プロンプトはYAMLの `|-` で複数行にできます。選定時には `selectionPrompt` を、紹介文の生成時には記事タイトル・概要と `descriptionInstructions` を使います。紹介文は公開RSSに含まれるため、`descriptionInstructions` には公開可能な内容を書いてください。件数の上限、候補ID、応答形式はアプリ側で検証します。
+プロンプトはYAMLの `|-` で複数行にできます。選定時には `selectionPrompt` を、紹介文の生成時には記事タイトル・概要と `descriptionInstructions` を使います。`descriptionInstructions` が空の場合は短い一文で生成します。おすすめ理由に使いたい関心事は、公開できる範囲で `descriptionInstructions` に書いてください。紹介文は公開RSSに含まれるため、`descriptionInstructions` には公開可能な内容を書いてください。件数の上限、候補ID、応答形式はアプリ側で検証します。
 
 件数の上限は正の整数で指定します。選定に渡す候補が `maxRecommendations` より少ない場合は、その候補数が選出の上限になります。候補数や選出数を増やすと、Bedrockに渡す入力や生成する紹介文が増えます。
 
