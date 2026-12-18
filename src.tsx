@@ -47,8 +47,8 @@ function chatGptArticleUrl(articleUrl: string) {
   return url.href;
 }
 
-function articleHash(url = '') {
-  return '#articles' + (url ? '/' + encodeURIComponent(url) : '');
+function articleHash(url: string) {
+  return '#articles/' + encodeURIComponent(url);
 }
 
 function snapshotIsStale(feed: Section, now: number) {
@@ -74,7 +74,7 @@ function App(){
   const [now, setNow] = useState(Date.now);
   const [view, setView] = useState(() => window.location.hash);
   const articleHeading = useRef<HTMLHeadingElement>(null);
-  const feedHeading = useRef<HTMLHeadingElement>(null);
+  const feedHeading = useRef<HTMLElement>(null);
   async function loadSnapshots(){
     try{
       const cfg=await fetch('/feeds.json',{cache:'no-store',signal:AbortSignal.timeout(12000)});
@@ -104,7 +104,7 @@ function App(){
       setView(window.location.hash);
       if (!window.matchMedia('(max-width: 640px)').matches) return;
       requestAnimationFrame(() => {
-        const heading = window.location.hash.startsWith('#articles')
+        const heading = window.location.hash.startsWith('#articles/')
           ? articleHeading.current
           : feedHeading.current;
         heading?.focus({ preventScroll: true });
@@ -115,21 +115,17 @@ function App(){
     return () => window.removeEventListener('hashchange', navigate);
   }, []);
 
-  const activeFeed = sections.find(feed => articleHash(feed.url) === view);
+  const digest = sections.find(feed => feed.url === dailyFeedUrl);
+  const subscriptions = sections.filter(feed => feed.url !== dailyFeedUrl);
+  const selectedFeed = sections.find(feed => articleHash(feed.url) === view);
+  const activeFeed = selectedFeed ?? digest ?? subscriptions[0];
   const digestFilterDescription = typeof activeFeed?.digestFilterDescription === 'string'
     ? activeFeed.digestFilterDescription.trim()
     : '';
-  const visibleFeeds = activeFeed ? [activeFeed] : sections;
-  const showingArticles = view === articleHash() || view.startsWith('#articles/');
   const viewingDigest = activeFeed?.url === dailyFeedUrl;
-  const items = visibleFeeds
-    .flatMap(feed => {
-      const visibleItems = !activeFeed && feed.url === dailyFeedUrl && feed.updated !== undefined
-        ? feed.items.filter(item => item.date === feed.updated)
-        : feed.items;
-      return visibleItems.map(item => ({ ...item, source: item.source || feed.name }));
-    })
-    .sort((a, b) => b.date - a.date);
+  const items = activeFeed
+    ? activeFeed.items.map(item => ({ ...item, source: item.source || activeFeed.name })).sort((a, b) => b.date - a.date)
+    : [];
   const digestGroups = new Map<string, Item[]>();
   if (viewingDigest) {
     for (const item of items) {
@@ -145,12 +141,17 @@ function App(){
       <header className="page-header">
         <h1>feed-reader</h1>
       </header>
-      <div className="reader" data-view={showingArticles ? 'articles' : 'feeds'}>
-        <nav className="feed-pane" aria-labelledby="feeds-heading">
-          <h2 id="feeds-heading" ref={feedHeading} tabIndex={-1}>購読先</h2>
+      <div className="reader" data-view={selectedFeed ? 'articles' : 'feeds'}>
+        <nav className="feed-pane" aria-label="フィードメニュー" ref={feedHeading} tabIndex={-1}>
+          {digest && (
+            <a className="digest-menu-link" href={articleHash(digest.url)} aria-current={activeFeed === digest ? 'page' : undefined}>
+              {digest.name}
+              {snapshotIsStale(digest, now) && <small>（前回分）</small>}
+            </a>
+          )}
+          <h2>購読先</h2>
           <ul className="feed-list">
-            <li><a href={articleHash()} aria-current={!activeFeed ? 'page' : undefined}>すべての記事</a></li>
-            {sections.map(feed => (
+            {subscriptions.map(feed => (
               <li key={feed.url}>
                 <a href={articleHash(feed.url)} aria-current={activeFeed === feed ? 'page' : undefined}>
                   {feed.name}
@@ -167,10 +168,10 @@ function App(){
           ))}
         </div>
         <section className="articles-pane" aria-labelledby="articles-heading">
-          <a className="back-to-feeds" href="#">‹ 購読先に戻る</a>
+          <a className="back-to-feeds" href="#">‹ メニューに戻る</a>
           <div className="articles-header">
-            <h2 id="articles-heading" ref={articleHeading} tabIndex={-1}>{activeFeed?.name ?? 'すべての記事'}</h2>
-            <small>{items.length} 件</small>
+            <h2 id="articles-heading" ref={articleHeading} tabIndex={-1}>{activeFeed?.name ?? '記事'}</h2>
+            {activeFeed && <small>{items.length} 件</small>}
           </div>
           {activeFeed?.updated && (
             <small>

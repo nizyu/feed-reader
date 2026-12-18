@@ -50,14 +50,15 @@ small { color: #49665a; white-space: nowrap; }
 
 .feed-list { list-style: none; padding: 0; margin: 12px 0 0; }
 a { color: inherit; overflow-wrap: anywhere; }
-.feed-list a, .back-to-feeds {
+.feed-list a, .digest-menu-link, .back-to-feeds {
   display: block;
   padding: 9px 12px;
   border-radius: 6px;
   text-decoration: none;
 }
-.feed-list a:hover, .back-to-feeds:hover { background: #e8ede2; }
-.feed-list a[aria-current] { background: #dce8db; font-weight: 650; }
+.feed-list a:hover, .digest-menu-link:hover, .back-to-feeds:hover { background: #e8ede2; }
+.digest-menu-link { margin-bottom: 20px; border: 1px solid #b7c4b9; }
+.feed-list a[aria-current], .digest-menu-link[aria-current] { background: #dce8db; font-weight: 650; }
 .back-to-feeds { display: none; }
 .articles-header { padding-bottom: 12px; }
 .digest-filter {
