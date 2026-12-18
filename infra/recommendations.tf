@@ -1,10 +1,10 @@
 locals {
-  recommendations_enabled    = nonsensitive(var.recommendations != null)
+  recommendations_enabled    = nonsensitive(module.reader_config.recommendations != null)
   recommendations_key        = "summaries/daily.xml"
   recommendations_config_key = "private/config/recommendations.json"
   recommendations_model = local.recommendations_enabled ? nonsensitive({
-    modelId = var.recommendations.modelId
-    region  = var.recommendations.region
+    modelId = module.reader_config.recommendations.modelId
+    region  = module.reader_config.recommendations.region
   }) : null
   recommendations_profile = local.recommendations_enabled ? startswith(local.recommendations_model.modelId, "us.") : false
   recommendations_name    = "${var.name_prefix}-daily"
@@ -40,7 +40,7 @@ resource "aws_s3_object" "recommendations_config" {
   bucket = aws_s3_bucket.site.id
   key    = local.recommendations_config_key
   content = jsonencode({
-    recommendations = var.recommendations
+    recommendations = module.reader_config.recommendations
     outputBucket    = aws_s3_bucket.site.id
   })
   content_type = "application/json"

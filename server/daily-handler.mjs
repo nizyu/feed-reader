@@ -18,7 +18,7 @@ export async function handler() {
     const snapshot = await readS3Json(s3, Bucket, snapshotKey);
     const articles = Object.values(snapshot).flat();
     const { xml, count } = await generateRecommendations({
-      config, articles, infer: request => sendRecommendationRequest(bedrock, request),
+      config, articles, infer: request => sendRecommendationRequest(bedrock, request, config.timeoutMs),
     });
     await publishDigestHistory(s3, Bucket, xml, config.historyDays);
     console.log('RSS published', { count });

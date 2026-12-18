@@ -115,3 +115,42 @@ test('only generated RSS keys are eligible for cleanup', () => {
     assert.equal(isSnapshotKey(key), false);
   }
 });
+
+test('paged RSS merges current entries, ignores old entries and stops at a cycle', async t => {
+  const feed = makeFeed('paged');
+  const second = feed.url + '?page=2';
+  const item = (title, link, date) =>
+    '<item><title>' + title + '</title><link>' + link + '</link>' +
+    (date ? '<pubDate>' + date + '</pubDate>' : '') + '</item>';
+  const page = (next, items) => '<rss xmlns:atom="http://www.w3.org/2005/Atom"><channel>' +
+    '<atom:link rel="next" href="' + next + '"/>' + items + '</channel></rss>';
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    if (url === feed.url) return fixtureResponse(url, page('?page=2', item('Latest', '/shared')));
+    assert.equal(url, second);
+    return fixtureResponse(url, page(feed.url, item('Duplicate', '/shared') +
+      item('Recent', '/recent', '2026-12-14T10:00:00Z') +
+      item('Too old', '/old', '2026-12-12T10:00:00Z')));
+  });
+  const publish = t.mock.fn();
+  const { snapshot, failed } = await refreshSnapshots({
+    feeds: [feed], previous: { [feed.path]: [{ title: 'Gone' }] }, publish,
+    now: updated, feedCollection: { maxArticleAgeDays: 1 },
+  });
+  assert.equal(failed, 0);
+  assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]), [feed.url, second]);
+  assert.deepEqual(snapshot[feed.path].map(article => article.title), ['Latest', 'Recent']);
+  assert.match(publish.mock.calls[0].arguments[1], /Latest.*Recent/);
+  assert.doesNotMatch(publish.mock.calls[0].arguments[1], /Too old|Gone|Duplicate/);
+});
+
+test('Atom paging respects the page limit and does not fetch cross-origin links', async t => {
+  const feed = makeFeed('paged');
+  let next = '?page=2';
+  const fetch = t.mock.method(globalThis, 'fetch', async url => fixtureResponse(url,
+    '<feed><link rel="next" href="' + next + '"/></feed>'));
+  await collectFeed(feed, undefined, { maxPages: 1 });
+  assert.equal(fetch.mock.callCount(), 1);
+  next = 'https://other.example/feed';
+  await collectFeed(feed);
+  assert.equal(fetch.mock.callCount(), 2);
+});
