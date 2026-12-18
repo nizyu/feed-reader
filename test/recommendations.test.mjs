@@ -109,6 +109,28 @@ test('gpt-oss switches only the stage whose JSON fails validation and preserves 
   assert.deepEqual(Object.keys(JSON.parse(descriptionText.messages[0].content[0].text)), ['title', 'excerpt']);
 });
 
+test('custom descriptions preserve their line breaks in JSON and text fallback', async t => {
+  const reason = '概要：IAMの更新\n読んで分かること：権限の設定\nおすすめ理由：AWS運用に役立つ';
+  const descriptionInstructions = '概要、読んで分かること、おすすめ理由を改行して書いてください。';
+  for (const retry of [false, true]) {
+    await t.test(retry ? 'text fallback' : 'JSON', async t => {
+      const replies = retry
+        ? [response('invalid JSON'), response(reason)]
+        : [response(JSON.stringify({ recommendations: [{ id: '1', reason }] }))];
+      const { infer, requests } = stubInference(t, response('{"recommendations":[{"id":"1"}]}'), ...replies);
+      const { xml } = await generateRecommendations({
+        articles, config: { ...config, descriptionInstructions }, infer, now,
+      });
+      assert.ok(xml.includes('<description>' + reason + '</description>'));
+      for (const request of requests().slice(1)) {
+        const instructions = request.system[0].text;
+        assert.ok(instructions.includes(descriptionInstructions));
+        assert.doesNotMatch(instructions, /一文|一行/);
+      }
+    });
+  }
+});
+
 test('an empty JSON selection skips description generation', async t => {
   const { infer, requests } = stubInference(t, response('{"recommendations":[]}'));
   const digest = await generateRecommendations({ articles, config, infer, now });
