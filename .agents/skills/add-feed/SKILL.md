@@ -1,13 +1,31 @@
 ---
 name: add-feed
-description: Add an RSS or Atom feed to feed-reader, inspect its suitability for the AI digest, and generate a feed-specific extractor and fixture tests when the standard extraction loses useful information.
+description: Manage RSS and Atom subscriptions for feed-reader in a separate deployment repository or a local checkout. Inspect feed data, add or update YAML entries, and create or remove feed-specific AI digest extractors and tests.
 ---
 
-# フィードを追加する
+# フィードを管理する
 
-1. 対象のURL、表示名、既存の購読設定を確認する。フィードIDには小文字の英数字とハイフンを使い、先頭は英数字、長さは最大64文字にする。設定を編集する場合はデプロイ側またはローカルの `config.yaml` を使う。
-2. RSS・Atomの実データで、タイトル、公開日、リンクと、標準処理が使う `description`、`summary`、`content` の先頭500文字を調べる。ダイジェストの選定に十分なら、購読設定の追加で完了する。
-3. 情報が欠ける場合は、[フィード別の抽出の仕様](../../../docs/configuration.md#フィード別の抽出)に沿って `extractors/<feed-id>/extract.mjs` を実装する。デプロイ側リポジトリが作業対象に含まれない場合は、本体の `work/extractors/<feed-id>/` に作る。抽出の入力は共通処理が取得・解析したフィードに限定する。
-4. 同じフィードの設定に `digestFilterDescription` を日本語で追加または更新する。実装した対象サービス、変更種別、除外条件、例外などのうち該当する条件を書く。公開される説明文なので、購読元の認証情報や個人の好みは書かない。設定ファイルを編集できない場合は対応するYAMLの追記例を提示する。
-5. 最小限のフィクスチャと `extract.test.mjs` を同じディレクトリに置く。同じリンクに複数の更新があるフィードでは、安定した別々の `entryKey` が得られることを確かめる。上流データの形式が変わって抽出できなくなった場合は、空の更新として扱わずにエラーを返す。
-6. `node --test /path/to/extractors/<feed-id>/extract.test.mjs` で単体テストを実行し、extractors/ の親ではなく extractors/ 自体を `FEED_EXTRACTORS_DIR` に指定してローカル収集を確認する。デプロイ時には各 extract.mjs を収集Lambdaの handler.mjs と同階層の extractors/<feed-id>/ に配置する。成果物に設定ファイル、テスト用データ、購読元の認証情報が入らないことを確認する。
+## 作業先
+
+- デプロイ側では、Terraform の `reader_config_yaml = file(...)` に渡す YAML を探す。既存の抽出コードの配置を優先し、無ければデプロイ側の `extractors/<feed-id>/` を使う。
+- feed-reader 本体で試す場合は、`READER_CONFIG_URI` またはルートの `config.yaml` を確認し、抽出コードは `work/extractors/<feed-id>/` に置く。
+- 設定ファイルの候補が複数ある場合は、Terraform の呼び出し元や対象環境から特定する。購読URLや個人用プロンプトを含む場合があるため、設定全体をログや成果物にコピーしない。
+
+## 追加・更新
+
+1. `feeds` に `id`、`name`、`url` を設定する。IDは一意で正規表現 `^[a-z0-9][a-z0-9-]{0,63}$` に従う。同じ購読先の更新ではIDを維持する。AWS用のURLは絶対HTTP(S) URLにする。
+2. 実際のRSS・Atomでタイトル、日時、リンクと、抜粋に使う `description`、`summary`、`content` を確認する。標準の抽出では抜粋の上限は500文字。記事選定に十分ならYAMLの変更で完了する。
+3. 専用抽出が必要なら、下記の契約に沿って `extract.mjs` を作る。同じフィードの `digestFilterDescription` に、対象サービスや除外条件など実装した条件を日本語で書く。この説明は公開されるため、認証情報や個人の好みを含めない。
+4. `extract.test.mjs` と最小限のフィクスチャを抽出コードの隣に置く。対象と除外条件を確認し、同一リンクを複数候補に分ける場合は `entryKey` の重複と安定性を確認する。形式変更で抽出できない場合はエラーにし、正常に解析して対象がゼロなら空配列を返す。
+
+## 抽出コードの契約
+
+- `extract.mjs` は `extract({ entries, url })` を名前付きエクスポートする。同期・非同期のどちらでもよい。収集処理が渡す解析済みフィードを使う。仕様は本体ドキュメントの [フィード別の抽出](https://github.com/nizyu/feed-reader/blob/main/docs/configuration.md#フィード別の抽出) でも確認できる。
+- `entries` は取得したフィード文書内の項目配列。`url` は文書の最終URL。XMLの名前空間プレフィックスは除去済みで、`link` は配列、属性は `@_` 付き、属性のある要素のテキストは `#text` で参照できる。
+- 戻り値は `{ url, title, excerpt, published, entryKey? }` の配列。日時はUNIX時刻のミリ秒、または `null`。同じリンクを異なる候補として残す場合は、フィード内で安定した別々の `entryKey` を付ける。専用抽出はダイジェストの候補に使われ、通常一覧は標準の抽出で生成される。
+
+## 削除と検証
+
+- 削除時はYAMLの該当項目を取り除き、専用抽出があれば同じIDのコードとテストを整理する。次の成果物に削除済みの抽出コードが残らないことを確認する。
+- 専用抽出はデプロイ側だけで `node --test extractors/<feed-id>/extract.test.mjs` を実行できる。feed-reader 本体のチェックアウトがある場合は、デプロイ先を指さないローカル実行として、`READER_CONFIG_URI` と `FEED_EXTRACTORS_DIR` に設定ファイルと `extractors/` 自体の絶対パスを指定し、本体から `npm run feeds:refresh` で確認できる。
+- AWS用の成果物には `handler.mjs` と同じ階層の `extractors/<feed-id>/extract.mjs` に実行用コードを配置する。外部依存は事前にバンドルし、設定・テスト・フィクスチャは収集Lambdaのディレクトリ外に置く。
