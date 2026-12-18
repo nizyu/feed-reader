@@ -29,7 +29,7 @@ export async function collectSnapshots(extractors) {
     feeds, previous, extractors,
     feedCollection: normalizeFeedCollection(config.feedCollection),
     publish: (Key, Body) => s3.send(new PutObjectCommand({
-      Bucket, Key, Body, ContentType: 'application/rss+xml; charset=utf-8', CacheControl: 'no-cache',
+      Bucket, Key, Body, ContentType: 'application/rss+xml; charset=utf-8', CacheControl: 'max-age=0, s-maxage=300',
     })),
   });
   await removeObsoleteSnapshots(Bucket, feeds);

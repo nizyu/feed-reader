@@ -79,6 +79,12 @@ terraform -chdir=work/infra output -raw url
 
 Lambda@Edgeを使う場合は、CloudFrontと同一アカウントの `us-east-1` にある発行済みバージョンARNを指定します。独自ドメインには `us-east-1` の発行済みACM証明書を使い、モジュールの `cloudfront_domain_name` と `cloudfront_hosted_zone_id` をDNSレコードの設定に使えます。
 
+## CloudFrontのキャッシュ
+
+CloudFrontの最小TTLと既定TTLは0秒、最大TTLは1年です。生成したフィードXMLは `s-maxage=300`、ダイジェストXMLは `s-maxage=600` を返すため、CloudFrontはそれぞれ5分・10分キャッシュできます。ブラウザー向けは `max-age=0` です。既存のXMLには、対応するLambdaが次に書き込んだときに新しいヘッダーが付きます。
+
+`index.html`、`sw.js`、`feeds.json` は再検証し、`assets/` 配下のビルド成果物は1年間キャッシュできます。
+
 ## 更新と公開範囲
 
 - 通常フィードは日本時間の毎時00分に収集します。設定から削除した購読先のRSSは次回の収集時に削除されます。

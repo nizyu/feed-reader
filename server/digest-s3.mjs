@@ -24,7 +24,7 @@ export async function publishDigestHistory(s3, Bucket, xml, historyDays) {
         ...(etag ? { IfMatch: etag } : { IfNoneMatch: '*' }),
         Body,
         ContentType: 'application/rss+xml; charset=utf-8',
-        CacheControl: 'no-cache',
+        CacheControl: 'max-age=0, s-maxage=600',
       }));
       return;
     } catch (error) {
