@@ -1,21 +1,12 @@
-# 読む棚
+# feed-reader
 
-ReactのRSS / Atomリーダーです。フィードを定期収集して静的なRSSに変換し、任意でBedrockを使っておすすめ記事を選びます。AWSではCloudFrontから生成済みのファイルを配信します。
+RSS・Atomの購読先をまとめて読める、セルフホスト向けのフィードリーダーです。ブラウザーで使えるほか、対応ブラウザーではPWAとしてインストールできます。Amazon Bedrockを使うと、自分の関心に合った記事をダイジェストにできます。
 
-## 作業ディレクトリ
-
-`npm run work:init` でリポジトリ直下に次のディレクトリを作成します。既存のファイルは上書きしません。`work/` 全体がGitの管理対象外です。
-
-| ディレクトリ | 内容 |
-| --- | --- |
-| `work/data/` | ローカルで取得したRSS、選定用の集約データ、ダイジェスト |
-| `work/artifact/` | ビルド済みのPWAとLambda、Terraformが生成するZIP |
-| `work/infra/` | このリポジトリ内でテストデプロイする際のTerraformルート、設定、state |
-| `work/extractors/` | ローカルで試作・検証するフィード別の抽出コードとテスト |
+まずは [ローカルで起動](#ローカルで起動)できます。AWSに設置する場合は [デプロイ手順](#awsへデプロイ)を参照してください。
 
 ## ローカルで起動
 
-Node.js 24を使い、リポジトリのルートで実行します。設定済みの場合は `config.yaml` をそのまま使います。
+前提は Node.js 24 と npm です。フィード閲覧だけなら AWS のアカウントや認証情報は不要です。クローンしたリポジトリのルートで次を実行します。既存の `config.yaml` がある場合はコピーの行を省略してください。
 
 ```sh
 npm ci
@@ -25,11 +16,15 @@ npm run feeds:refresh
 npm run dev
 ```
 
-`config.yaml` の `feeds` に購読先を指定します。収集済みのRSSは `work/data/feeds/` に置かれ、取得に失敗したフィードは前回分を表示します。生成後に画面を再読み込みすると、保存済みRSSを取得できます。PWAの動作は `npm run build:web && npm run preview` で確認できます。
+Viteが表示したURL（通常は `http://localhost:5173`）を開きます。設定サンプルには Zenn と同梱の確認用フィードが入っています。購読先を変える場合は [フィードの追加・削除](#フィードの追加削除)を参照してください。
+
+収集済みのRSSは `work/data/feeds/` に置かれます。収集が失敗したフィードは、前回分があれば表示されます。PWAの動作は `npm run build:web && npm run preview` で確認できます。
 
 PWAは起動に必要なファイルをブラウザーにキャッシュします。購読一覧や記事の読み込みには接続が必要です。
 
-AIダイジェストも試す場合は `recommendations.selectionPrompt` を編集し、Bedrockを呼び出せるAWS認証情報で `npm run recommend` を実行します。ダイジェストは `work/data/daily.xml` に保存されます。`npm run dev:recommend` で収集、生成、開発サーバーの起動をまとめて実行できます。
+### AIダイジェストを試す
+
+`recommendations.selectionPrompt` を編集し、Bedrockを呼び出せるAWS認証情報で `npm run recommend` を実行します。ダイジェストは `work/data/daily.xml` に保存されます。`npm run dev:recommend` で収集、生成、開発サーバーの起動をまとめて実行できます。
 
 「今日のおすすめ」を開くと、過去のダイジェストが日本時間の日付ごとに新しい順で並びます。「すべての記事」には最新回だけが入ります。既定の保持期間は7日間です。設定を変更すると、次に生成が成功したときに期限を過ぎた項目が取り除かれます。
 
@@ -138,6 +133,8 @@ npm run build:collector
 
 ## テスト
 
+GitHub Actionsは、PRの作成時とPRブランチへのコミット追加時に、Node.jsのテスト、サイトとLambdaのビルド、Terraformの検証とモックテストを実行します。
+
 `npm test` で、推薦のJSON検証と代替出力、設定ファイルの読み込み、フィード収集と失敗時の保持を確認できます。テストはAWSや外部フィードに接続しません。
 
 公開用の `feeds.json` は、ローカルとTerraformで同じ [テストデータ](test/fixtures/public-feeds.json) を使って検証します。AWS側のテストにはモックプロバイダーを使います。
@@ -149,9 +146,22 @@ terraform -chdir=infra init -backend=false
 terraform -chdir=infra test
 ```
 
+## 作業ディレクトリ
+
+`npm run work:init` で、Git管理外の `work/` に次のディレクトリを作成します。
+
+| ディレクトリ | 内容 |
+| --- | --- |
+| `work/data/` | ローカルで取得したRSS、選定用の集約データ、ダイジェスト |
+| `work/artifact/` | ビルド済みのPWAとLambda、Terraformが生成するZIP |
+| `work/infra/` | このリポジトリ内でテストデプロイする際のTerraformルート、設定、state |
+| `work/extractors/` | ローカルで試作・検証するフィード別の抽出コードとテスト |
+
 ## AWSへデプロイ
 
-このリポジトリでテストする場合は `work/infra/` をTerraformルートにします。本番などで別リポジトリからデプロイする場合も、同じモジュールを利用できます。
+Terraformと、リソースを作成できるAWS認証情報が必要です。AWS上ではLambdaがフィードを定期収集し、CloudFrontがS3から生成済みファイルを配信します。このリポジトリで試す場合は `work/infra/` をTerraformルートにします。別のデプロイ用リポジトリからも同じモジュールを利用できます。
+
+既定では、CloudFrontのURLを知っている人が購読一覧、記事リンク、生成済みのダイジェストを閲覧できます。アクセスを制限する場合は、初回デプロイ時から `viewer_request_lambda_arn` を設定してください。認証を設定せずに配信する場合は、公開できる購読先と記事リンクを使ってください。
 
 ### 成果物をビルド
 

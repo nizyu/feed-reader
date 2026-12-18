@@ -1,4 +1,4 @@
-# 読む棚のTerraformモジュール
+# feed-reader のTerraformモジュール
 
 ## 概要
 

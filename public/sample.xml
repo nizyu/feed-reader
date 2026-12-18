@@ -1,1 +1,1 @@
-<rss version="2.0"><channel><title>サンプル</title><item><title>購読先を追加するには feeds.json を編集してください</title><link>/feeds.json</link></item></channel></rss>
+<rss version="2.0"><channel><title>サンプル</title><item><title>購読先は config.yaml の feeds に追加できます</title><link>https://github.com/nizyu/feed-reader#フィードの追加削除</link></item></channel></rss>
