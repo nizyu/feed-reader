@@ -1,0 +1,100 @@
+# 設定とフィード管理
+
+## フィードの追加・削除
+
+追加するときは `config.yaml` の `feeds` に項目を追記します。
+
+```yaml
+feeds:
+  - id: google-cloud-updates
+    name: Google Cloud Release Notes
+    url: https://cloud.google.com/feeds/gcp-release-notes.xml
+    # 専用抽出コードの条件を記録する例
+    digestFilterDescription: |-
+      Google Kubernetes Engine と Cloud Run の更新を候補にします。
+      対象サービスの更新は変更種別を問わず含めます。
+```
+
+`url` にはRSS・AtomのURLを、`name` には購読一覧に表示する名前を指定します。`id` は先頭が小文字の英字または数字で、小文字の英数字とハイフンを使った64文字以内の一意な値にします。公開RSSのパスと専用抽出コードの選択に使うため、同じ購読先の名前やURLを変更するときも `id` は引き継いでください。削除するときは該当する項目を消し、購読先がなくなったら `feeds: []` にします。
+
+- **ローカル**では、ルートの `config.yaml`（または `READER_CONFIG_URI` で指定した設定）を編集し、`npm run feeds:refresh` を実行してブラウザーを再読み込みします。ダイジェストにも反映する場合は、収集後に `npm run recommend` を実行します。
+- **AWS**では、デプロイ側の `config.yaml`（このリポジトリで試す場合は `work/infra/config.yaml`）を編集し、Terraformを適用します。次回の収集で追加分のRSSが生成され、削除分の保存済みRSSが取り除かれます。すぐに反映する場合は収集Lambdaを手動実行し、ダイジェストも更新する場合は続けてダイジェストLambdaを実行します。
+
+専用抽出コードも追加・変更・削除する場合は、[フィード別の抽出](#フィード別の抽出)を参照してください。AWSへ反映する際は、Terraformを適用する前に `npm run build:collector` で収集Lambdaを再ビルドします。
+
+## フィード別の抽出
+
+通常の一覧にはRSS・Atomの項目が表示されます。AIダイジェストには各項目のタイトルと概要が渡り、フィードIDに対応する専用コードがあれば、その抽出結果を候補に使います。例えば、日付単位のAtomを更新内容ごとに分けられます。
+
+フィード追加の調査と実装は [`$add-feed` Skill](../.agents/skills/add-feed/SKILL.md) で依頼できます。試作はGit管理外の `work/extractors/<feed-id>/` に置けます。本番で使うコード、テスト、フィクスチャはデプロイ側のリポジトリで管理します。
+
+専用の抽出条件は `feeds[].digestFilterDescription` に日本語で記録できます。設定すると、各フィードの一覧上部に「ダイジェストの選出条件」として表示されます。実際の絞り込みは抽出コードが行います。説明は `feeds.json` で配信されるため、公開可能な内容を書いてください。
+
+専用コードは `<feed-id>/extract.mjs` の名前で置き、`extract({ entries, url })` を名前付きでエクスポートします。入力の `entries` はRSS・Atomの解析済み項目で、名前空間プレフィックスを除去しています。`link` は配列、属性は `@_` 付き、属性のある要素のテキストは `#text` で参照できます。`url` はリダイレクト先を含む取得後のフィードURLです。非同期の抽出関数も使えます。
+
+戻り値は候補の配列です。各候補にはリンクの `url`、`title`、`excerpt`、公開日時の `published`（UNIX時刻のミリ秒、または不明なら `null`）を含めます。日付不明の候補はダイジェストの対象外です。同じリンクを持つ複数の更新を残す場合は、それぞれにフィード内で安定した `entryKey` を付けます。省略するとリンクで重複排除します。フィード名は購読設定から入ります。専用コードが未登録なら標準の抽出処理を使います。専用コードでの抽出だけが失敗した場合、通常一覧は更新し、AI候補はそのフィードの前回分を保持します。
+
+```sh
+export FEED_EXTRACTORS_DIR=/path/to/deploy-repository/extractors
+npm run feeds:refresh
+npm run build:collector
+```
+
+ビルドは各抽出モジュールを収集Lambdaの `work/artifact/feed-collector/handler.mjs` に組み込みます。ローカル実行とビルドには同じ抽出コードを指定し、依存パッケージがある場合はデプロイ側でビルド前にインストールしてください。AWSではTerraformがこの成果物を既存の収集Lambdaに配備します。
+
+## 環境変数
+
+| 環境変数 | 既定値・省略時の動作 | 用途 |
+| --- | --- | --- |
+| `READER_CONFIG_URI` | カレントディレクトリの `config.yaml` | ファイルパスまたは `s3://bucket/key` を指定します。YAMLとJSONを読み込めます。AWS上のLambdaではTerraformが非公開S3のURIを設定します。 |
+| `AWS_PROFILE` | アプリ側では未指定。AWS SDKの標準の認証情報探索を使用 | ローカルからBedrockやS3を呼び出すときの認証プロファイル。Lambdaでは実行ロールを使用します。 |
+| `AWS_REGION` | アプリ側では未指定。AWS SDKが共有設定などから解決 | ローカルからS3の設定を読むときのリージョン。Bedrockは `recommendations.region` を使います。 |
+| `FEED_EXTRACTORS_DIR` | `work/extractors/`。既定のディレクトリがなければ全フィードで標準の抽出処理を使用 | ローカルの `npm run feeds:refresh` と `npm run build:collector` が、フィード別の抽出コードを探すパス。Lambdaではビルド済みのコードを使用します。 |
+
+```sh
+export READER_CONFIG_URI=/path/to/config.yaml
+npm run feeds:refresh
+npm run dev
+
+# 非公開S3に置いた設定をローカルから使う場合
+export READER_CONFIG_URI=s3://private-bucket/path/config.yaml
+export AWS_PROFILE=my-profile
+export AWS_REGION=us-east-1
+npm run feeds:refresh
+```
+
+収集、生成、表示には同じ設定URIを使います。ローカル実行ではS3から設定を読んだ場合も、成果物は `work/data/` に書き出します。実際の設定を `public/` や `work/artifact/site/` に置かないでください。
+
+## YAMLの設定項目と既定値
+
+[config.example.yaml](../config.example.yaml) はローカル用、[config.aws.example.yaml](../config.aws.example.yaml) はTerraform用です。モデルの選択肢は両サンプルにコメントで記載しています。
+
+| 設定 | 既定値・省略時の動作 |
+| --- | --- |
+| `feeds` | 必須のリスト。購読先がなければ `[]` を指定 |
+| `feeds[].id` | ローカルの外部フィードではURLから生成。AWSでは明示指定が必須 |
+| `feeds[].name` / `url` | 必須。表示名は公開されます。AWSの購読元URLには絶対HTTP(S) URLを指定 |
+| `feeds[].digestFilterDescription` | 省略可。既定値は空。ダイジェストの選出条件を説明する公開用の文章 |
+| `recommendations` | 省略可。AWSでは省略するとダイジェスト生成を無効化 |
+| `recommendations.region` | `us-east-1` |
+| `recommendations.modelId` | `us.openai.gpt-6-luna` |
+| `recommendations.selectionPrompt` | ダイジェストを有効にする場合に必須。既定値なし。関心のある話題と記事の選定基準 |
+| `recommendations.maxCandidates` | 省略可。既定値は `100`。直近24時間の重複を除いた記事から、新しい順にAIへ渡す候補数の上限 |
+| `recommendations.maxRecommendations` | 省略可。既定値は `3`。ダイジェストで選ぶ記事数の上限 |
+| `recommendations.historyDays` | 省略可。既定値は `7`。ダイジェストの保持期間を日数（正の整数）で指定 |
+| `recommendations.descriptionInstructions` | 省略可。既定値は空。公開用の紹介文の文体や着眼点 |
+| `outputBucket` | ローカルでは不要。TerraformがLambda用の非公開設定に配信用バケット名を設定 |
+
+プロンプトはYAMLの `|-` で複数行にできます。選定時には `selectionPrompt` を、紹介文の生成時には記事タイトル・概要と `descriptionInstructions` を使います。紹介文は公開RSSに含まれるため、`descriptionInstructions` には公開可能な内容を書いてください。件数の上限、候補ID、応答形式はアプリ側で検証します。
+
+件数の上限は正の整数で指定します。選定に渡す候補が `maxRecommendations` より少ない場合は、その候補数が選出の上限になります。候補数や選出数を増やすと、Bedrockに渡す入力や生成する紹介文が増えます。
+
+## ローカル表示とダイジェスト履歴
+
+ダイジェストは `work/data/daily.xml` に保存されます。`npm run dev:recommend` で収集、生成、開発サーバーの起動をまとめて実行できます。
+
+収集済みのRSSは `work/data/feeds/` に置かれます。収集が失敗したフィードは、前回分があれば表示されます。PWAの動作は `npm run build:web && npm run preview` で確認できます。
+
+PWAは起動に必要なファイルをブラウザーにキャッシュします。購読一覧や記事の読み込みには接続が必要です。
+
+「今日のおすすめ」を開くと、過去のダイジェストが日本時間の日付ごとに新しい順で並びます。「すべての記事」には最新回だけが入ります。既定の保持期間は7日間です。設定を変更すると、次に生成が成功したときに期限を過ぎた項目が取り除かれます。

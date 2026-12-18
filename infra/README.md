@@ -6,7 +6,7 @@
 
 EventBridge Schedulerは収集Lambdaを毎時起動し、取得したフィードをS3に保存します。AIダイジェストを有効にすると、別のLambdaが1日2回、収集済みの記事をBedrockに渡して推薦RSSを生成します。収集・推薦用のLambdaとSchedulerには、それぞれの処理に必要なIAMロールを付与し、LambdaのログはCloudWatch Logsに保存します。
 
-呼び出し例と実行手順は[ルートREADME](../README.md#awsへデプロイ)を参照してください。モジュールを変更したら、リポジトリのルートで `terraform-docs infra` を実行すると以下の一覧が更新されます。生成には v0.25.1 を使用しています。
+呼び出し例と実行手順は[AWSのデプロイ手順](../docs/deployment.md)を参照してください。モジュールを変更したら、リポジトリのルートで `terraform-docs infra` を実行すると以下の一覧が更新されます。生成には v0.25.1 を使用しています。
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
