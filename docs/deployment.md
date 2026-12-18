@@ -88,3 +88,7 @@ Lambda@Edgeを使う場合は、CloudFrontと同一アカウントの `us-east-1
 - クロスリージョン推論を使う場合、Terraformを実行するロールには `bedrock:GetInferenceProfile` が必要です。AWS Marketplace経由のモデルはアカウント側で初回利用を済ませます。[Bedrockのモデルアクセス](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html)
 
 設定項目と旧構成の移行手順は、[設定とフィード管理](configuration.md)と[トラブルシュート](troubleshooting.md#旧構成からの移行)を参照してください。
+
+## GitHub Release からデプロイする
+
+各バージョンの Release には `feed-reader.tar.gz` と SHA-256 チェックサムが含まれます。同じタグの Terraform モジュールを使用し、チェックサムを検証して展開した `site/`、`feed-collector/`、`recommendations/` を渡してください。フィード固有の抽出コードは `feed-collector/extractors/<feed-id>/extract.mjs` に追加します。収集 Lambda のディレクトリ全体が配備されるので、設定やフィクスチャは別の場所に保管してください。

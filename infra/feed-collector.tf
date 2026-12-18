@@ -6,7 +6,7 @@ locals {
 
 data "archive_file" "feed_collector" {
   type        = "zip"
-  source_file = "${var.feed_collector_directory}/handler.mjs"
+  source_dir  = var.feed_collector_directory
   output_path = "${var.archive_output_directory}/${local.feed_collector_name}.zip"
 }
 

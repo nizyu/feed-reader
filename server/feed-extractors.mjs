@@ -26,8 +26,8 @@ export async function listExtractors(directory = process.env.FEED_EXTRACTORS_DIR
   }));
 }
 
-export async function loadExtractors() {
-  const modules = await listExtractors();
+export async function loadExtractors(directory) {
+  const modules = await listExtractors(directory);
   return new Map(await Promise.all(modules.map(async ({ id, file }) => {
     const { extract } = await import(pathToFileURL(file).href);
     if (typeof extract !== 'function') throw new Error(`Feed extractor ${id} must export an extract function.`);

@@ -20,7 +20,7 @@ feeds:
 - **ローカル**では、ルートの `config.yaml`（または `READER_CONFIG_URI` で指定した設定）を編集し、`npm run feeds:refresh` を実行してブラウザーを再読み込みします。ダイジェストにも反映する場合は、収集後に `npm run recommend` を実行します。
 - **AWS**では、デプロイ側の `config.yaml`（このリポジトリで試す場合は `work/infra/config.yaml`）を編集し、Terraformを適用します。次回の収集で追加分のRSSが生成され、削除分の保存済みRSSが取り除かれます。すぐに反映する場合は収集Lambdaを手動実行し、ダイジェストも更新する場合は続けてダイジェストLambdaを実行します。
 
-専用抽出コードも追加・変更・削除する場合は、[フィード別の抽出](#フィード別の抽出)を参照してください。AWSへ反映する際は、Terraformを適用する前に `npm run build:collector` で収集Lambdaを再ビルドします。
+専用抽出コードも追加・変更・削除する場合は、[フィード別の抽出](#フィード別の抽出)を参照してください。AWSへ反映する際は、配布済みの収集Lambdaに抽出コードを同梱してTerraformを適用します。
 
 ## フィード別の抽出
 
@@ -37,10 +37,9 @@ feeds:
 ```sh
 export FEED_EXTRACTORS_DIR=/path/to/deploy-repository/extractors
 npm run feeds:refresh
-npm run build:collector
 ```
 
-ビルドは各抽出モジュールを収集Lambdaの `work/artifact/feed-collector/handler.mjs` に組み込みます。ローカル実行とビルドには同じ抽出コードを指定し、依存パッケージがある場合はデプロイ側でビルド前にインストールしてください。AWSではTerraformがこの成果物を既存の収集Lambdaに配備します。
+AWS では収集 Lambda の `handler.mjs` の隣に `extractors/<feed-id>/extract.mjs` を配置してください。Terraform がディレクトリ全体を ZIP 化します。抽出コードは実行時に読み込まれます。外部依存がある場合は各 extract.mjs にバンドルしてください。
 
 ## 環境変数
 
@@ -49,7 +48,7 @@ npm run build:collector
 | `READER_CONFIG_URI` | カレントディレクトリの `config.yaml` | ファイルパスまたは `s3://bucket/key` を指定します。YAMLとJSONを読み込めます。AWS上のLambdaではTerraformが非公開S3のURIを設定します。 |
 | `AWS_PROFILE` | アプリ側では未指定。AWS SDKの標準の認証情報探索を使用 | ローカルからBedrockやS3を呼び出すときの認証プロファイル。Lambdaでは実行ロールを使用します。 |
 | `AWS_REGION` | アプリ側では未指定。AWS SDKが共有設定などから解決 | ローカルからS3の設定を読むときのリージョン。Bedrockは `recommendations.region` を使います。 |
-| `FEED_EXTRACTORS_DIR` | `work/extractors/`。既定のディレクトリがなければ全フィードで標準の抽出処理を使用 | ローカルの `npm run feeds:refresh` と `npm run build:collector` が、フィード別の抽出コードを探すパス。Lambdaではビルド済みのコードを使用します。 |
+| `FEED_EXTRACTORS_DIR` | `work/extractors/`。既定のディレクトリがなければ全フィードで標準の抽出処理を使用 | ローカルの `npm run feeds:refresh` が、フィード別の抽出コードを探すパス。Lambda は ZIP 内の extractors/ を参照します。 |
 
 ```sh
 export READER_CONFIG_URI=/path/to/config.yaml
