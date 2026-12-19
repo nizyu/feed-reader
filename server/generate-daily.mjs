@@ -1,6 +1,7 @@
+import { snapshotArticles } from './article-evidence.mjs';
 import { sendRecommendationRequest } from './bedrock-recommendations.mjs';
 import { join } from 'node:path';
-import { dailyFile, dataDirectory } from '../work-paths.mjs';
+import { dailyFile, dataDirectory, bodyLoadersDirectory } from '../work-paths.mjs';
 import { readReaderConfig } from './reader-config.mjs';
 import { snapshotKey } from './feed-config.mjs';
 import { randomUUID } from 'node:crypto';
@@ -18,11 +19,12 @@ try {
   const config = resolveRecommendationsConfig(recommendations);
   operation = 'read feed snapshots';
   const snapshot = await readFile(snapshotPath, 'utf8');
-  const articles = Object.values(JSON.parse(snapshot)).flat();
+  const articles = snapshotArticles(JSON.parse(snapshot));
   operation = `call Bedrock (${config.modelId}, ${config.region})`;
   client = new BedrockRuntimeClient({ region: config.region });
   const { xml, count } = await generateRecommendations({
-    config, articles, infer: request => sendRecommendationRequest(client, request, config.timeoutMs),
+    config, articles, bodyDirectory: process.env.FEED_BODY_LOADERS_DIR ?? bodyLoadersDirectory,
+    infer: request => sendRecommendationRequest(client, request, config.timeoutMs),
   });
   operation = 'write digest';
   const lock = dailyFile + '.lock';
