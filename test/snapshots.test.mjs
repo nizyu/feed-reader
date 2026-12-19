@@ -171,3 +171,17 @@ test('collection diagnostics identify a failed page without logging upstream con
   assert.equal(diagnostic.line, 1);
   assert.doesNotMatch(JSON.stringify(diagnostic), /private|example\.test/);
 });
+
+test('decodes numeric character references in RDF titles before publishing the snapshot', async t => {
+  const feed = makeFeed('hatena-technology');
+  t.mock.method(globalThis, 'fetch', async url => fixtureResponse(url,
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><item>' +
+    '<title>&#x6280;&#34899; &amp; Web</title><link>https://example.test/story</link>' +
+    '</item></rdf:RDF>'));
+  const publish = t.mock.fn(async () => {});
+  const { snapshot } = await refreshSnapshots({
+    feeds: [feed], previous: {}, publish, now: updated,
+  });
+  assert.equal(snapshot[feed.path][0].title, '技術 & Web');
+  assert.match(publish.mock.calls[0].arguments[1], /<title>技術 &amp; Web<\/title>/);
+});
