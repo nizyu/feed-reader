@@ -61,7 +61,7 @@ test('defaults the region and model while requiring the unified selection prompt
 test('gpt-oss uses JSON first, preserves ranking and keeps preferences out of descriptions', async t => {
   const { infer, requests } = stubInference(t,
     response('{"recommendations":[{"id":"2"},{"id":"1"}]}'),
-    response('{"recommendations":[{"id":"1","reason":"IAM notes"},{"id":"2","reason":"SLO notes"}]}'));
+    response('SLO notes'), response('IAM notes'));
   const digest = await generateRecommendations({ articles, config, infer, now });
   assert.equal(digest.count, 2);
   assert.match(digest.xml, /SLO notes.*IAM notes/);
@@ -69,20 +69,19 @@ test('gpt-oss uses JSON first, preserves ranking and keeps preferences out of de
   assert.match(digest.xml, /<description>IAM notes<\/description><dc:source>AWS &amp; IAM<\/dc:source>/);
   assert.equal(digest.xml.match(/<dc:source>/g)?.length, 1);
   assert.doesNotMatch(digest.xml, /private test preference|excluded reasoning/);
-  const [selection, descriptions] = requests();
-  for (const request of [selection, descriptions]) {
-    assert.match(request.system[0].text, /JSON/);
-    assert.equal(request.outputConfig, undefined);
-  }
+  const [selection, ...descriptions] = requests();
+  assert.match(selection.system[0].text, /JSON/);
+  assert.deepEqual(descriptions.map(request => JSON.parse(request.messages[0].content[0].text).title), ['SLO tooling', 'IAM release']);
+  assert.ok(descriptions.every(request => request.outputConfig === undefined));
   assert.equal(JSON.parse(selection.messages[0].content[0].text).selectionPrompt, config.selectionPrompt);
   assert.doesNotMatch(JSON.stringify(descriptions), /private test preference/);
 });
 
-test('gpt-oss switches only the stage whose JSON fails validation and preserves its instructions', async t => {
+test('gpt-oss switches only the stage whose output fails and preserves its instructions', async t => {
   const { infer, requests } = stubInference(t,
     response('{"recommendations":[{"id":"99"}]}'),
     response('1'),
-    response('{"recommendations":[{"id":"2","reason":"wrong article"}]}'),
+    response('', 'max_tokens'),
     response('IAM notes'));
   const selectionPrompt = 'private test preference\nPrefer operational examples.\nDeprioritize product launches.';
   const descriptionInstructions = 'Use a concise, neutral tone.';
@@ -93,12 +92,12 @@ test('gpt-oss switches only the stage whose JSON fails validation and preserves 
   assert.match(digest.xml, /IAM notes/);
   assert.doesNotMatch(digest.xml, /wrong article/);
   assert.deepEqual(digest.diagnostics.selection, { jsonRetries: 0, textFallbacks: 1 });
-  assert.deepEqual(digest.diagnostics.descriptions, { jsonRetries: 0, textFallbacks: 1 });
+  assert.deepEqual(digest.diagnostics.descriptions, { retries: 1, failures: 0 });
   const [selectionJson, selectionText, descriptionsJson, descriptionText] = requests();
   assert.match(selectionJson.system[0].text, /JSON/);
   assert.match(selectionText.system[0].text, /NONE/);
   assert.match(descriptionsJson.system[0].text, /JSON/);
-  assert.doesNotMatch(descriptionText.system[0].text, /JSON/);
+  assert.equal(descriptionText.inferenceConfig.maxTokens, 4096);
   for (const request of [selectionJson, selectionText]) {
     assert.equal(JSON.parse(request.messages[0].content[0].text).selectionPrompt, selectionPrompt);
     assert.ok(!JSON.stringify(request).includes(descriptionInstructions));
@@ -111,14 +110,14 @@ test('gpt-oss switches only the stage whose JSON fails validation and preserves 
   assert.deepEqual(Object.keys(JSON.parse(descriptionText.messages[0].content[0].text)), ['title', 'excerpt']);
 });
 
-test('custom descriptions preserve their line breaks in JSON and text fallback', async t => {
+test('custom descriptions preserve their line breaks with and without retry', async t => {
   const reason = '概要：IAMの更新\n読んで分かること：権限の設定\nおすすめ理由：AWS運用に役立つ';
   const descriptionInstructions = '概要、読んで分かること、おすすめ理由を改行して書いてください。';
   for (const retry of [false, true]) {
-    await t.test(retry ? 'text fallback' : 'JSON', async t => {
+    await t.test(retry ? 'retry' : 'first response', async t => {
       const replies = retry
-        ? [response('invalid JSON'), response(reason)]
-        : [response(JSON.stringify({ recommendations: [{ id: '1', reason }] }))];
+        ? [response('', 'max_tokens'), response(reason)]
+        : [response(reason)];
       const { infer, requests } = stubInference(t, response('{"recommendations":[{"id":"1"}]}'), ...replies);
       const { xml } = await generateRecommendations({
         articles, config: { ...config, descriptionInstructions }, infer, now,
@@ -163,11 +162,11 @@ test('the text fallback can select more than three articles when configured', as
   const input = Array.from({ length: 4 }, (_, index) => ({
     ...articles[0], url: `https://example.test/${index}`, published: now - index,
   }));
-  const descriptions = input.map((_, index) => ({ id: String(index + 1), reason: 'Article notes' }));
+  const descriptions = input.map(() => response('Article notes'));
   const { infer, requests } = stubInference(t,
     response('not JSON'),
     response('4,3,2,1'),
-    response(JSON.stringify({ recommendations: descriptions })));
+    ...descriptions);
   const digest = await generateRecommendations({
     articles: input, config: { ...config, maxRecommendations: 5 }, infer, now,
   });
@@ -215,7 +214,7 @@ test('guardrail stops fail without trying another output format', async t => {
 test('other models keep structured output and retry a truncated response', async t => {
   const { infer, requests } = stubInference(t, response('{"recommendations":', 'max_tokens'),
     response('{"recommendations":[{"id":"1"}]}'),
-    response('{"recommendations":[{"id":"1","reason":"IAM notes"}]}'));
+    response('IAM notes'));
   const digest = await generateRecommendations({
     articles, config: { ...config, modelId: 'us.openai.gpt-6-luna' }, infer, now,
   });
@@ -223,5 +222,29 @@ test('other models keep structured output and retry a truncated response', async
   const calls = requests();
   assert.deepEqual(digest.diagnostics.selection, { jsonRetries: 1, textFallbacks: 0 });
   assert.deepEqual(calls.map(request => request.inferenceConfig.maxTokens), [2048, 4096, 2048]);
-  assert.ok(calls.every(request => request.outputConfig.textFormat.type === 'json_schema'));
+  assert.ok(calls.slice(0, 2).every(request => request.outputConfig.textFormat.type === 'json_schema'));
+  assert.equal(calls[2].outputConfig, undefined);
+});
+
+test('limits parallel summaries to four and publishes successful summaries in selection order', async () => {
+  const input = Array.from({ length: 5 }, (_, index) => ({
+    ...articles[0], title: 'Article ' + index, url: 'https://example.test/' + index, published: now - index,
+  }));
+  let inFlight = 0;
+  let peak = 0;
+  const infer = async request => {
+    const data = JSON.parse(request.messages[0].content[0].text);
+    if (data.candidates) return response('{"recommendations":[{"id":"5"},{"id":"4"},{"id":"3"},{"id":"2"},{"id":"1"}]}');
+    peak = Math.max(peak, ++inFlight);
+    await new Promise(resolve => setImmediate(resolve));
+    inFlight--;
+    return data.title === 'Article 3' ? response('', 'guardrail_intervened') : response(data.title + ' notes');
+  };
+  const digest = await generateRecommendations({
+    articles: input, config: { ...config, maxRecommendations: 5 }, infer, now,
+  });
+  assert.equal(peak, 4);
+  assert.equal(digest.count, 4);
+  assert.equal(digest.diagnostics.descriptions.failures, 1);
+  assert.match(digest.xml, /Article 4 notes.*Article 2 notes.*Article 1 notes.*Article 0 notes/);
 });

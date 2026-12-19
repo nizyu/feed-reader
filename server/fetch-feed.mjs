@@ -21,11 +21,11 @@ function transferError(error, stage, timeoutMs) {
   return new FeedCollectionError(stage, Object.hasOwn(networkReasons, code) ? networkReasons[code] : 'network-error');
 }
 
-export async function fetchFeed(url, { timeoutMs = 8_000, maxResponseBytes = 2_000_000, followRedirects = true } = {}) {
+export async function fetchFeed(url, { timeoutMs = 8_000, maxResponseBytes = 2_000_000, followRedirects = true, fetcher = fetch } = {}) {
   const signal = AbortSignal.timeout(timeoutMs);
   let upstream;
   try {
-    upstream = await fetch(url, { signal, redirect: followRedirects ? 'follow' : 'manual' });
+    upstream = await fetcher(url, { signal, redirect: followRedirects ? 'follow' : 'manual' });
   } catch (error) {
     throw transferError(error, 'request', timeoutMs);
   }
