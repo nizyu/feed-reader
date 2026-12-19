@@ -1,3 +1,4 @@
+import { withArticleEvidence } from './article-evidence.mjs';
 import { rss } from './feed-xml.mjs';
 import { buildCandidates } from './recommendation-candidates.mjs';
 
@@ -240,12 +241,13 @@ async function describeArticles(infer, config, selected) {
   }))));
 }
 
-export async function generateRecommendations({ articles, config, infer, now = Date.now() }) {
+export async function generateRecommendations({ articles, config, infer, bodyDirectory, now = Date.now() }) {
   config = resolveRecommendationsConfig(config);
   const candidates = buildCandidates(articles, { now, maxCandidates: config.maxCandidates });
 
   const selected = candidates.length ? await chooseArticles(infer, config, candidates) : [];
-  const descriptions = await describeArticles(infer, config, selected);
+  const evidence = await Promise.all(selected.map(article => withArticleEvidence(article, bodyDirectory)));
+  const descriptions = await describeArticles(infer, config, evidence);
   const items = selected.map(article => {
     const reason = descriptions.find(pick => pick?.id === article.id)?.reason;
     const source = typeof article.source === 'string' ? article.source.trim() : '';

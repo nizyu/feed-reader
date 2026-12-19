@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+import { snapshotArticles } from './article-evidence.mjs';
 import { sendRecommendationRequest } from './bedrock-recommendations.mjs';
 import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
 import { S3Client } from '@aws-sdk/client-s3';
@@ -16,9 +18,10 @@ export async function handler() {
   const bedrock = new BedrockRuntimeClient({ region: config.region });
   try {
     const snapshot = await readS3Json(s3, Bucket, snapshotKey);
-    const articles = Object.values(snapshot).flat();
+    const articles = snapshotArticles(snapshot);
     const { xml, count } = await generateRecommendations({
-      config, articles, infer: request => sendRecommendationRequest(bedrock, request, config.timeoutMs),
+      config, articles, bodyDirectory: fileURLToPath(new URL('./body-loaders/', import.meta.url)),
+      infer: request => sendRecommendationRequest(bedrock, request, config.timeoutMs),
     });
     await publishDigestHistory(s3, Bucket, xml, config.historyDays);
     console.log('RSS published', { count });
