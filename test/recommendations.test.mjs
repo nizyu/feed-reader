@@ -92,6 +92,8 @@ test('gpt-oss switches only the stage whose JSON fails validation and preserves 
   assert.equal(digest.count, 1);
   assert.match(digest.xml, /IAM notes/);
   assert.doesNotMatch(digest.xml, /wrong article/);
+  assert.deepEqual(digest.diagnostics.selection, { jsonRetries: 0, textFallbacks: 1 });
+  assert.deepEqual(digest.diagnostics.descriptions, { jsonRetries: 0, textFallbacks: 1 });
   const [selectionJson, selectionText, descriptionsJson, descriptionText] = requests();
   assert.match(selectionJson.system[0].text, /JSON/);
   assert.match(selectionText.system[0].text, /NONE/);
@@ -219,6 +221,7 @@ test('other models keep structured output and retry a truncated response', async
   });
   assert.equal(digest.count, 1);
   const calls = requests();
+  assert.deepEqual(digest.diagnostics.selection, { jsonRetries: 1, textFallbacks: 0 });
   assert.deepEqual(calls.map(request => request.inferenceConfig.maxTokens), [2048, 4096, 2048]);
   assert.ok(calls.every(request => request.outputConfig.textFormat.type === 'json_schema'));
 });

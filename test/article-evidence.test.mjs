@@ -12,7 +12,10 @@ test('snapshot path scopes optional description evidence and preserves failed or
   const [configured, absent] = snapshotArticles({ '/feeds/sre.xml': [entry], '/feeds/blog.xml': [entry] });
   await mkdir(join(directory, 'sre'));
   await writeFile(join(directory, 'sre/body.mjs'), "export function readBody(url) { if (!url) throw Error(); return 'x'.repeat(5000) }");
-  assert.equal((await withArticleEvidence(configured, directory)).excerpt.length, 4000);
-  assert.equal((await withArticleEvidence(absent, directory)).excerpt, 'RSS');
-  assert.equal((await withArticleEvidence({ ...configured, url: '' }, directory)).excerpt, 'RSS');
+  const outcomes = [];
+  const record = outcome => outcomes.push(outcome);
+  assert.equal((await withArticleEvidence(configured, directory, record)).excerpt.length, 4000);
+  assert.equal((await withArticleEvidence(absent, directory, record)).excerpt, 'RSS');
+  assert.equal((await withArticleEvidence({ ...configured, url: '' }, directory, record)).excerpt, 'RSS');
+  assert.deepEqual(outcomes, ['used', 'missing', 'failed']);
 });
