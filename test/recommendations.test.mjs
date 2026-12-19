@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { generateRecommendations, resolveRecommendationsConfig } from '../server/recommendations.mjs';
 
 const now = Date.parse('2026-12-15T10:00:00Z');
@@ -247,4 +250,27 @@ test('limits parallel summaries to four and publishes successful summaries in se
   assert.equal(digest.count, 4);
   assert.equal(digest.diagnostics.descriptions.failures, 1);
   assert.match(digest.xml, /Article 4 notes.*Article 2 notes.*Article 1 notes.*Article 0 notes/);
+});
+
+test('logs a failed body fetch and still publishes the summary generated from the RSS excerpt', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'digest-fallback-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await mkdir(join(directory, 'sre'));
+  await writeFile(join(directory, 'sre/body.mjs'),
+    "export function readBody() { throw Error('private upstream details'); }");
+  const warn = t.mock.method(console, 'warn', () => {});
+  const { infer, requests } = stubInference(t,
+    response('{"recommendations":[{"id":"1"}]}'), response('IAM notes'));
+
+  const digest = await generateRecommendations({
+    articles: [{ ...articles[0], feedId: 'sre' }], config, infer, now, bodyDirectory: directory,
+  });
+
+  assert.equal(JSON.parse(requests()[1].messages[0].content[0].text).excerpt, articles[0].excerpt);
+  assert.equal(digest.count, 1);
+  assert.match(digest.xml, /IAM notes/);
+  assert.equal(digest.diagnostics.feeds.sre.failed, 1);
+  assert.deepEqual(warn.mock.calls[0].arguments, [
+    'Article body unavailable; using RSS excerpt', { feedId: 'sre', stage: 'feed-body-loader' },
+  ]);
 });
