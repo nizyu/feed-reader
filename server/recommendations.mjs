@@ -123,7 +123,7 @@ function parseOutput(stage, response, parse) {
   }
 }
 
-async function recommend({ infer, modelId, maxTokens, retryMaxTokens, stage, instructions, input, outputSchema, parse = parseRecommendations, retry = true }) {
+async function recommend({ infer, modelId, maxTokens, retryMaxTokens, stage, instructions, input, outputSchema, parse = parseRecommendations, retry = true, onRetry }) {
   const request = {
     modelId,
     system: [{ text: instructions }],
@@ -143,6 +143,7 @@ async function recommend({ infer, modelId, maxTokens, retryMaxTokens, stage, ins
     return parseOutput(stage, response, parse);
   } catch (error) {
     if (!retry || !(error instanceof BedrockOutputError) || !error.retryable) throw error;
+    onRetry?.();
     const nextResponse = await infer({
       ...request,
       system: [{ text: instructions + '\n指定された形式の回答のみを最後まで返してください。コードフェンスや前置きは不要です。' }],
@@ -152,17 +153,19 @@ async function recommend({ infer, modelId, maxTokens, retryMaxTokens, stage, ins
   }
 }
 
-async function preferJson(request, textFallback) {
+async function preferJson(request, textFallback, diagnostics) {
   const useFallback = request.modelId === gptOss20b;
   try {
     return await recommend({
       ...request,
       instructions: request.instructions + '回答は有効なJSONオブジェクトのみ。JSONの外に説明やコードフェンスを付けないでください。',
       retry: !useFallback,
+      onRetry: () => { diagnostics.jsonRetries++; },
     });
   } catch (error) {
     if (!useFallback || !(error instanceof BedrockOutputError) || !error.retryable) throw error;
     console.warn(`${error.message}. Retrying with the gpt-oss-20b text format.`);
+    diagnostics.textFallbacks++;
     return textFallback();
   }
 }
@@ -178,7 +181,7 @@ function resolveSelectedArticles(recommendations, candidates, maxRecommendations
   return selected;
 }
 
-async function chooseArticles(infer, config, candidates) {
+async function chooseArticles(infer, config, candidates, diagnostics) {
   const limit = Math.min(config.maxRecommendations, candidates.length);
   const selection = {
     infer, modelId: config.modelId, maxTokens: config.maxTokens, retryMaxTokens: config.retryMaxTokens, stage: 'article selection',
@@ -197,10 +200,10 @@ async function chooseArticles(infer, config, candidates) {
     ...selection,
     instructions: selection.instructions + '数字の候補IDだけをカンマで区切って一行で返してください。1件ならIDだけを返してください。選ぶ記事がなければ NONE だけを返してください。',
     parse: text => resolveSelectedArticles(parseArticleIds(text), candidates, limit),
-  }));
+  }), diagnostics);
 }
 
-async function describeArticles(infer, config, selected) {
+async function describeArticles(infer, config, selected, diagnostics) {
   if (!selected.length) return [];
   const customInstructions = config.descriptionInstructions;
   const description = {
@@ -238,16 +241,29 @@ async function describeArticles(infer, config, selected) {
       input: { title, excerpt },
       parse: text => parseDescription(text, Boolean(customInstructions)),
     }),
-  }))));
+  }))), diagnostics);
 }
 
-export async function generateRecommendations({ articles, config, infer, bodyDirectory, now = Date.now() }) {
+export function createDigestDiagnostics() {
+  return {
+    feeds: Object.create(null),
+    selection: { jsonRetries: 0, textFallbacks: 0 },
+    descriptions: { jsonRetries: 0, textFallbacks: 0 },
+  };
+}
+
+export async function generateRecommendations({ articles, config, infer, bodyDirectory, diagnostics = createDigestDiagnostics(), now = Date.now() }) {
   config = resolveRecommendationsConfig(config);
   const candidates = buildCandidates(articles, { now, maxCandidates: config.maxCandidates });
 
-  const selected = candidates.length ? await chooseArticles(infer, config, candidates) : [];
-  const evidence = await Promise.all(selected.map(article => withArticleEvidence(article, bodyDirectory)));
-  const descriptions = await describeArticles(infer, config, evidence);
+  const selected = candidates.length ? await chooseArticles(infer, config, candidates, diagnostics.selection) : [];
+  const evidence = await Promise.all(selected.map(article => {
+    const counts = diagnostics.feeds[article.feedId ?? '(unknown)'] ??=
+      { selected: 0, used: 0, missing: 0, failed: 0 };
+    counts.selected++;
+    return withArticleEvidence(article, bodyDirectory, status => { counts[status]++; });
+  }));
+  const descriptions = await describeArticles(infer, config, evidence, diagnostics.descriptions);
   const items = selected.map(article => {
     const reason = descriptions.find(pick => pick?.id === article.id)?.reason;
     const source = typeof article.source === 'string' ? article.source.trim() : '';
@@ -259,5 +275,5 @@ export async function generateRecommendations({ articles, config, infer, bodyDir
     };
   });
 
-  return { xml: rss('今日のおすすめ', items, now), count: items.length };
+  return { xml: rss('今日のおすすめ', items, now), count: items.length, diagnostics };
 }

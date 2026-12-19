@@ -11,21 +11,28 @@ export function snapshotArticles(snapshot) {
   });
 }
 
-export async function withArticleEvidence(article, directory) {
-  if (!directory || !feedIdPattern.test(article.feedId ?? '')) return article;
+export async function withArticleEvidence(article, directory, record = () => {}) {
+  if (!directory || !feedIdPattern.test(article.feedId ?? '')) {
+    record('missing');
+    return article;
+  }
   try {
     const file = resolve(directory, article.feedId, 'body.mjs');
     const exists = await stat(file).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     });
-    if (!exists) return article;
+    if (!exists) {
+      record('missing');
+      return article;
+    }
     const { readBody } = await import(pathToFileURL(file).href);
     const body = await readBody(article.url, async url =>
       (await fetchFeed(url, { followRedirects: false, timeoutMs: 5000, maxResponseBytes: 500000 })).body.toString('utf8'));
     if (typeof body !== 'string' || !body.trim()) throw new Error('Missing article body');
+    record('used');
     return { ...article, excerpt: body.trim().slice(0, 4000) };
   } catch {
-    console.warn('Article body unavailable; using feed excerpt', { feedId: article.feedId });
+    record('failed');
     return article;
   }
 }

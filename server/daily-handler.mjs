@@ -6,7 +6,7 @@ import { S3Client } from '@aws-sdk/client-s3';
 import { snapshotKey } from './feed-config.mjs';
 import { readReaderConfig, requireOutputBucket } from './reader-config.mjs';
 import { readS3Json } from './s3-json.mjs';
-import { BedrockOutputError, generateRecommendations, resolveRecommendationsConfig } from './recommendations.mjs';
+import { BedrockOutputError, createDigestDiagnostics, generateRecommendations, resolveRecommendationsConfig } from './recommendations.mjs';
 import { publishDigestHistory } from './digest-s3.mjs';
 
 const s3 = new S3Client();
@@ -16,18 +16,20 @@ export async function handler() {
   const Bucket = requireOutputBucket(settings);
   const config = resolveRecommendationsConfig(settings.recommendations);
   const bedrock = new BedrockRuntimeClient({ region: config.region });
+  const diagnostics = createDigestDiagnostics();
   try {
     const snapshot = await readS3Json(s3, Bucket, snapshotKey);
     const articles = snapshotArticles(snapshot);
     const { xml, count } = await generateRecommendations({
-      config, articles, bodyDirectory: fileURLToPath(new URL('./body-loaders/', import.meta.url)),
+      config, articles, diagnostics, bodyDirectory: fileURLToPath(new URL('./body-loaders/', import.meta.url)),
       infer: request => sendRecommendationRequest(bedrock, request, config.timeoutMs),
     });
     await publishDigestHistory(s3, Bucket, xml, config.historyDays);
-    console.log('RSS published', { count });
+    console.log('RSS published', JSON.stringify({ count, ...diagnostics }));
   } catch (error) {
     console.error('RSS generation or publication failed', {
       name: error.name,
+      diagnostics,
       ...(error instanceof BedrockOutputError ? { detail: error.message } : {}),
       status: error.$metadata?.httpStatusCode,
       requestId: error.$metadata?.requestId,

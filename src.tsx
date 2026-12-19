@@ -75,26 +75,27 @@ function App(){
   const [view, setView] = useState(() => window.location.hash);
   const articleHeading = useRef<HTMLHeadingElement>(null);
   const feedHeading = useRef<HTMLElement>(null);
-  async function loadSnapshots(){
-    try{
-      const cfg=await fetch('/feeds.json',{cache:'no-store',signal:AbortSignal.timeout(12000)});
-      if(!cfg.ok) throw Error();
-      const feeds:Feed[]=await cfg.json();
-      if(!Array.isArray(feeds)||!feeds.every(f=>typeof f?.url==='string'&&typeof f.name==='string')) throw Error();
-      const result=await Promise.all(feeds.map(async f=>{
-        try{
-          const res=await fetch(f.url,{cache:'no-store',signal:AbortSignal.timeout(12000)});
-          if(!res.ok) throw Error();
-          return {...f,...parse(await res.text(),res.url,f)};
-        }catch{
-          return {...f,items:[],error:'取得できませんでした'};
-        }
-      }));
-      setSections(result);
-    }catch{setNotice('購読設定を取得できませんでした。接続を確認して再読み込みしてください。')}
-    finally{setBusy(false)}
-  }
-  useEffect(()=>{void loadSnapshots()},[]);
+  const [snapshots, setSnapshots] = useState<Record<string, Section>>({});
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadFeeds() {
+      try {
+        const cfg = await fetch('/feeds.json', {
+          cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+        });
+        if (!cfg.ok) throw Error();
+        const feeds: Feed[] = await cfg.json();
+        if (!Array.isArray(feeds) || !feeds.every(f => typeof f?.url === 'string' && typeof f.name === 'string')) throw Error();
+        setSections(feeds.map(feed => ({ ...feed, items: [] })));
+      } catch {
+        if (!controller.signal.aborted) setNotice('購読設定を取得できませんでした。接続を確認して再読み込みしてください。');
+      } finally {
+        if (!controller.signal.aborted) setBusy(false);
+      }
+    }
+    void loadFeeds();
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(timer);
@@ -115,10 +116,32 @@ function App(){
     return () => window.removeEventListener('hashchange', navigate);
   }, []);
 
-  const digest = sections.find(feed => feed.url === dailyFeedUrl);
-  const subscriptions = sections.filter(feed => feed.url !== dailyFeedUrl);
-  const selectedFeed = sections.find(feed => articleHash(feed.url) === view);
+  const feeds = sections.map(feed => snapshots[feed.url] ?? feed);
+  const digest = feeds.find(feed => feed.url === dailyFeedUrl);
+  const subscriptions = feeds.filter(feed => feed.url !== dailyFeedUrl);
+  const selectedFeed = feeds.find(feed => articleHash(feed.url) === view);
   const activeFeed = selectedFeed ?? digest ?? subscriptions[0];
+  const pendingFeed = sections.find(feed => feed.url === activeFeed?.url && !snapshots[feed.url]);
+  useEffect(() => {
+    if (!pendingFeed) return;
+    const feed = pendingFeed;
+    const controller = new AbortController();
+    async function loadSnapshot() {
+      let snapshot: Section;
+      try {
+        const res = await fetch(feed.url, {
+          cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+        });
+        if (!res.ok) throw Error();
+        snapshot = { ...feed, ...parse(await res.text(), res.url, feed) };
+      } catch {
+        snapshot = { ...feed, error: '取得できませんでした' };
+      }
+      if (!controller.signal.aborted) setSnapshots(previous => ({ ...previous, [feed.url]: snapshot }));
+    }
+    void loadSnapshot();
+    return () => controller.abort();
+  }, [pendingFeed]);
   const digestFilterDescription = typeof activeFeed?.digestFilterDescription === 'string'
     ? activeFeed.digestFilterDescription.trim()
     : '';
@@ -163,15 +186,15 @@ function App(){
         </nav>
         <div className="feed-status" role="status">
           {notice}
-          {sections.filter(feed => feed.error).map(feed => (
-            <div key={feed.url}>{feed.name}：{feed.error}</div>
-          ))}
+          {activeFeed?.error && (
+            <div>{activeFeed.name}：{activeFeed.error}</div>
+          )}
         </div>
         <section className="articles-pane" aria-labelledby="articles-heading">
           <a className="back-to-feeds" href="#">‹ メニューに戻る</a>
           <div className="articles-header">
             <h2 id="articles-heading" ref={articleHeading} tabIndex={-1}>{activeFeed?.name ?? '記事'}</h2>
-            {activeFeed && <small>{items.length} 件</small>}
+            {activeFeed && !pendingFeed && !activeFeed.error && <small>{items.length} 件</small>}
           </div>
           {activeFeed?.updated && (
             <small>
@@ -195,7 +218,8 @@ function App(){
           )) : items.map((item, index) => (
             <ArticleCard key={index} item={item} dateLabel={item.date ? new Date(item.date).toLocaleDateString('ja-JP') : ''} />
           ))}
-          {!busy && !items.length && <p>表示する記事がありません。</p>}
+          {(busy || pendingFeed) && <p role="status">読み込み中…</p>}
+          {!busy && !pendingFeed && !notice && !activeFeed?.error && !items.length && <p>表示する記事がありません。</p>}
         </section>
       </div>
     </main>
