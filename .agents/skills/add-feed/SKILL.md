@@ -32,8 +32,8 @@ description: Manage RSS and Atom subscriptions for feed-reader in a separate dep
 
 ## 選定後の本文取得
 
-- 抜粋と元記事を比較し、説明に必要な具体策や設定が元記事にしかない場合に検討する。本文取得は選定後の説明生成にだけ使え、標準抽出とも併用できる。同じURLに複数の更新がある場合、ローダーに渡る識別情報は記事URLだけなので、更新を特定できなければフィード内で抽出した抜粋を使う。
-- デプロイ側の `body-loaders/<feed-id>/body.mjs` に `export async function readBody(articleUrl, fetchText)` を定義する。通信前にURLのオリジンと記事パスを検証し、信頼する固定配信元から `fetchText(url)` で取得する。該当記事の本文だけを文字列で返し、取得・解析失敗は例外にしてRSS抜粋への切り替えを本体に任せる。説明に使われるのは先頭4,000文字まで。
+- 共通ローダーで記事ページから本文Markdownを取得する。共通ローダーで本文や技術的な構造を保持できない場合に専用ローダーを検討する。本文取得は選定後の説明生成にだけ使え、標準抽出とも併用できる。同じURLに複数の更新がある場合、ローダーに渡る識別情報は記事URLだけなので、更新を特定できなければフィード内で抽出した抜粋を使う。
+- デプロイ側の `body-loaders/<feed-id>/body.mjs` に `export async function readBody(articleUrl, fetchText)` を定義する。通信前にURLのオリジンと記事パスを検証し、信頼する固定配信元から `fetchText(url)` で取得する。該当記事の本文だけを文字列で返し、取得・解析失敗は例外にしてRSS抜粋への切り替えを本体に任せる。説明に使う本文は24,000文字まで。長文は冒頭と末尾が使われる。
 - 隣に `body.test.mjs` を置き、`fetchText` を固定応答に差し替えて、期待する本文、対象外URLで通信しないこと、本文欠落時の失敗を確認する。`node --test body-loaders/<feed-id>/body.test.mjs` で実行する。
 - ローカルでは `work/body-loaders/` または `FEED_BODY_LOADERS_DIR` で指定した親ディレクトリを使い、`npm run recommend` で確認する。AWSでは推薦Lambdaの `handler.mjs` と同階層に `body-loaders/<feed-id>/body.mjs` を同梱する。デプロイ側の成果物作成手順が実行用モジュールをコピーすることを確認する。
 
