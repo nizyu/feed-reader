@@ -2,7 +2,7 @@ import { XMLBuilder, XMLParser, XMLValidator } from 'fast-xml-parser';
 import { FeedCollectionError, fetchFeed } from './fetch-feed.mjs';
 
 const parser = new XMLParser({
-  ignoreAttributes: false, removeNSPrefix: true, parseTagValue: false,
+  ignoreAttributes: false, removeNSPrefix: true, parseTagValue: false, htmlEntities: true,
   processEntities: { enabled: true, maxEntitySize: 256, maxTotalExpansions: 100_000 },
   isArray: name => ['item', 'entry', 'link'].includes(name),
 });
