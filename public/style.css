@@ -78,6 +78,8 @@ article a:hover { text-decoration: underline; }
 .article-chat {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
   margin-top: 8px;
   padding: 6px 12px;

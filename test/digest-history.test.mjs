@@ -23,10 +23,13 @@ const channelOf = xml => parser.parse(xml).rss.channel;
 test('history migrates an undated legacy digest, keeps ranking, and applies the requested retention', () => {
   const old = draft(now - day * 2, 'At the cutoff');
   const before = mergeDigestHistory(old, draft(now - day, 'Previous <item>'), 7);
-  const current = draft(now, 'First', 'Second');
+  const current = rss('今日のおすすめ', ['body', 'feed'].map((evidence, index) => ({
+    title: ['First', 'Second'][index], link: url, 'dc:source': 'AWS & IAM', 'fr:evidence': evidence,
+  })), now);
   const history = channelOf(mergeDigestHistory(before, current, 2));
   assert.equal(history.lastBuildDate, new Date(now).toUTCString());
   assert.deepEqual(history.item.map(item => item.title), ['First', 'Second', 'Previous <item>']);
+  assert.deepEqual(history.item.map(item => item['fr:evidence']), ['body', 'feed', undefined]);
   assert.equal(history.item[2].pubDate, new Date(now - day).toUTCString());
   assert.ok(history.item.every(item => item.link === url && item['dc:source'] === 'AWS & IAM'));
   assert.equal(new Set(history.item.map(item => item.guid['#text'])).size, 3);

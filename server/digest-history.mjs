@@ -26,6 +26,7 @@ function readDigest(xml) {
       title: item.title,
       link: item.link,
       description: item.description ?? '',
+      ...(['body', 'feed'].includes(item['fr:evidence']) ? { 'fr:evidence': item['fr:evidence'] } : {}),
       ...(item['dc:source'] ? { 'dc:source': item['dc:source'] } : {}),
     };
   });
