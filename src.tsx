@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 
 type Feed={showDescription?:boolean,digestFilterDescription?:string,name:string,url:string};
-type Item={description?:string,source?:string,title:string,link:string,date:number};
+type Item={evidence?:string,description?:string,source?:string,title:string,link:string,date:number};
 type Section=Feed & {items:Item[],updated?:number,error?:string};
 const dailyFeedUrl='/summaries/daily.xml';
 const digestDay = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'full', timeZone: 'Asia/Tokyo' });
@@ -30,6 +30,9 @@ function parse(xml:string,base:string,feed:Feed){
         link:link.href,
         date,
         source,
+        evidence: feed.url === dailyFeedUrl
+          ? node.getElementsByTagNameNS('https://github.com/nizyu/feed-reader/ns', 'evidence')[0]?.textContent ?? undefined
+          : undefined,
         description:feed.showDescription ? node.querySelector('description,summary')?.textContent?.trim() : undefined,
       }];
     }catch{return []}
@@ -59,11 +62,14 @@ function snapshotIsStale(feed: Section, now: number) {
 function ArticleCard({ item, dateLabel }: { item: Item, dateLabel: string }) {
   return (
     <article>
-      <small>{item.source}{dateLabel && '　' + dateLabel}</small>
+      <small>{item.source}{dateLabel && '　' + dateLabel}{item.evidence === 'body' && ' · 本文を参照'}{item.evidence === 'feed' && ' · RSS抜粋を参照'}</small>
       <a className="article-title" href={item.link} target="_blank" rel="noreferrer">{item.title}</a>
       {item.description && <p className="article-description">{item.description}</p>}
-      <a className="article-chat" href={chatGptArticleUrl(item.link)} target="_blank" rel="noopener noreferrer">
-        ChatGPTで要約・質問
+      <a className="article-chat" aria-label={item.title + 'をChatGPTで要約・質問'} title="ChatGPTで要約・質問" href={chatGptArticleUrl(item.link)} target="_blank" rel="noopener noreferrer">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <path d="M20 14a3 3 0 0 1-3 3H9l-5 4v-4a3 3 0 0 1-2-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3z"/>
+          <path d="M6 8h10M6 12h7"/>
+        </svg>
       </a>
     </article>
   );
@@ -105,7 +111,7 @@ function App(){
       setView(window.location.hash);
       if (!window.matchMedia('(max-width: 640px)').matches) return;
       requestAnimationFrame(() => {
-        const heading = window.location.hash.startsWith('#articles/')
+        const heading = window.location.hash !== '#feeds'
           ? articleHeading.current
           : feedHeading.current;
         heading?.focus({ preventScroll: true });
@@ -164,7 +170,7 @@ function App(){
       <header className="page-header">
         <h1>feed-reader</h1>
       </header>
-      <div className="reader" data-view={selectedFeed ? 'articles' : 'feeds'}>
+      <div className="reader" data-view={view === '#feeds' ? 'feeds' : 'articles'}>
         <nav className="feed-pane" aria-label="フィードメニュー" ref={feedHeading} tabIndex={-1}>
           {digest && (
             <a className="digest-menu-link" href={articleHash(digest.url)} aria-current={activeFeed === digest ? 'page' : undefined}>
@@ -191,7 +197,7 @@ function App(){
           )}
         </div>
         <section className="articles-pane" aria-labelledby="articles-heading">
-          <a className="back-to-feeds" href="#">‹ メニューに戻る</a>
+          <a className="back-to-feeds" href="#feeds">‹ 購読先一覧</a>
           <div className="articles-header">
             <h2 id="articles-heading" ref={articleHeading} tabIndex={-1}>{activeFeed?.name ?? '記事'}</h2>
             {activeFeed && !pendingFeed && !activeFeed.error && <small>{items.length} 件</small>}
