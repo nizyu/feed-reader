@@ -17,6 +17,8 @@ export async function handler() {
   const config = resolveRecommendationsConfig(settings.recommendations);
   const bedrock = new BedrockRuntimeClient({ region: config.region });
   const diagnostics = createDigestDiagnostics();
+  const started = performance.now();
+  const logContext = { modelId: config.modelId, region: config.region };
   try {
     const snapshot = await readS3Json(s3, Bucket, snapshotKey);
     const articles = snapshotArticles(snapshot);
@@ -25,10 +27,12 @@ export async function handler() {
       infer: request => sendRecommendationRequest(bedrock, request, config.timeoutMs),
     });
     await publishDigestHistory(s3, Bucket, xml, config.historyDays);
-    console.log('RSS published', JSON.stringify({ count, ...diagnostics }));
+    console.log('RSS published', JSON.stringify({ count, ...logContext, elapsedMs: Math.round(performance.now() - started), ...diagnostics }));
   } catch (error) {
     console.error('RSS generation or publication failed', {
       name: error.name,
+      ...logContext,
+      elapsedMs: Math.round(performance.now() - started),
       diagnostics,
       ...(error instanceof BedrockOutputError ? { detail: error.message } : {}),
       status: error.$metadata?.httpStatusCode,

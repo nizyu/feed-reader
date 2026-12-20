@@ -1,4 +1,5 @@
 import { withArticleEvidence } from './article-evidence.mjs';
+import { defaultArticleFetchTimeoutMs } from './article-page.mjs';
 import { rss } from './feed-xml.mjs';
 import { buildCandidates } from './recommendation-candidates.mjs';
 
@@ -22,6 +23,7 @@ export function resolveRecommendationsConfig(config) {
   const maxRecommendations = config?.maxRecommendations ?? 3;
   const historyDays = config?.historyDays ?? 7;
   const timeoutMs = config?.timeoutMs ?? 150_000;
+  const articleFetchTimeoutMs = config?.articleFetchTimeoutMs ?? defaultArticleFetchTimeoutMs;
   const maxTokens = config?.maxTokens ?? 2048;
   const retryMaxTokens = config?.retryMaxTokens ?? 4096;
   if (!models.has(modelId) || typeof region !== 'string' || !region.trim()
@@ -31,7 +33,7 @@ export function resolveRecommendationsConfig(config) {
   if (typeof descriptionInstructions !== 'string') {
     throw new Error('recommendations.descriptionInstructions must be a string.');
   }
-  for (const [key, limit] of Object.entries({ maxCandidates, maxRecommendations, historyDays, timeoutMs, maxTokens, retryMaxTokens })) {
+  for (const [key, limit] of Object.entries({ maxCandidates, maxRecommendations, historyDays, timeoutMs, articleFetchTimeoutMs, maxTokens, retryMaxTokens })) {
     if (!Number.isSafeInteger(limit) || limit < 1) {
       throw new Error(`recommendations.${key} must be a positive safe integer.`);
     }
@@ -39,7 +41,7 @@ export function resolveRecommendationsConfig(config) {
   return {
     region, modelId, selectionPrompt: selectionPrompt.trim(),
     descriptionInstructions: descriptionInstructions.trim(),
-    maxCandidates, maxRecommendations, historyDays, timeoutMs, maxTokens, retryMaxTokens,
+    maxCandidates, maxRecommendations, historyDays, timeoutMs, articleFetchTimeoutMs, maxTokens, retryMaxTokens,
   };
 }
 
@@ -211,19 +213,49 @@ async function describeArticle(infer, config, { title, excerpt }, diagnostics) {
   });
 }
 
+function trackInference(infer, metrics) {
+  return async request => {
+    const started = performance.now();
+    metrics.calls++;
+    try {
+      const response = await infer(request);
+      metrics.inputTokens += response.usage?.inputTokens ?? 0;
+      metrics.outputTokens += response.usage?.outputTokens ?? 0;
+      const stopReason = response.stopReason ?? 'unknown';
+      metrics.stopReasons[stopReason] = (metrics.stopReasons[stopReason] ?? 0) + 1;
+      return response;
+    } catch (error) {
+      metrics.requestErrors++;
+      throw error;
+    } finally {
+      metrics.requestMs += Math.round(performance.now() - started);
+    }
+  };
+}
+
 export function createDigestDiagnostics() {
+  const inferenceMetrics = () => ({
+    calls: 0, inputTokens: 0, outputTokens: 0, requestErrors: 0, requestMs: 0, stopReasons: Object.create(null),
+  });
   return {
     feeds: Object.create(null),
-    selection: { jsonRetries: 0, textFallbacks: 0 },
+    candidateFeeds: Object.create(null),
+    bedrock: { selection: inferenceMetrics(), descriptions: inferenceMetrics() },
+    selection: { candidateCount: 0, limit: 0, selectedCount: 0, jsonRetries: 0, textFallbacks: 0 },
     descriptions: { retries: 0, failures: 0 },
   };
 }
 
 export async function generateRecommendations({ articles, config, infer, bodyDirectory, diagnostics = createDigestDiagnostics(), now = Date.now() }) {
   config = resolveRecommendationsConfig(config);
-  const candidates = buildCandidates(articles, { now, maxCandidates: config.maxCandidates });
+  const candidates = buildCandidates(articles, { now, maxCandidates: config.maxCandidates, counts: diagnostics.candidateFeeds });
 
-  const selected = candidates.length ? await chooseArticles(infer, config, candidates, diagnostics.selection) : [];
+  diagnostics.selection.candidateCount = candidates.length;
+  diagnostics.selection.limit = Math.min(config.maxRecommendations, candidates.length);
+  const select = trackInference(infer, diagnostics.bedrock.selection);
+  const summarize = trackInference(infer, diagnostics.bedrock.descriptions);
+  const selected = candidates.length ? await chooseArticles(select, config, candidates, diagnostics.selection) : [];
+  diagnostics.selection.selectedCount = selected.length;
   const linkCounts = new Map();
   for (const article of articles) linkCounts.set(article.url, (linkCounts.get(article.url) ?? 0) + 1);
 
@@ -240,11 +272,11 @@ export async function generateRecommendations({ articles, config, infer, bodyDir
       const sharedLink = article.entryKey?.startsWith('[') &&
         (linkCounts.get(article.url) > 1 || article.url.includes('#'));
       const evidence = bodyDirectory
-        ? await withArticleEvidence(article, bodyDirectory, status => { counts[status]++; }, { sharedLink })
+        ? await withArticleEvidence(article, bodyDirectory, status => { counts[status]++; }, { sharedLink, timeoutMs: config.articleFetchTimeoutMs })
         : article;
       if (!bodyDirectory) counts.feedOnly++;
       try {
-        const description = await describeArticle(infer, config, evidence, diagnostics.descriptions);
+        const description = await describeArticle(summarize, config, evidence, diagnostics.descriptions);
         const source = typeof article.source === 'string' ? article.source.trim() : '';
         items[index] = {
           title: article.title, link: article.url, description,

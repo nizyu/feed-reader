@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stat } from 'node:fs/promises';
 import { feedIdPattern } from './feed-config.mjs';
-import { fetchArticleText, readArticlePage } from './article-page.mjs';
+import { defaultArticleFetchTimeoutMs, fetchArticleText, readArticlePage } from './article-page.mjs';
 import { FeedCollectionError } from './fetch-feed.mjs';
 
 const maxBodyCharacters = 24_000;
@@ -37,7 +37,8 @@ async function readBodyLoader(directory, feedId) {
   return readBody;
 }
 
-export async function withArticleEvidence(article, directory, record, { sharedLink = false, readPage = readArticlePage } = {}) {
+export async function withArticleEvidence(article, directory, record, { sharedLink = false, timeoutMs = defaultArticleFetchTimeoutMs, readPage = readArticlePage } = {}) {
+  const started = performance.now();
   let stage = 'load-body-loader';
   try {
     const readBody = await readBodyLoader(directory, article.feedId);
@@ -46,7 +47,8 @@ export async function withArticleEvidence(article, directory, record, { sharedLi
       return article;
     }
     stage = readBody ? 'feed-body-loader' : 'article-page';
-    const body = readBody ? await readBody(article.url, fetchArticleText) : await readPage(article.url);
+    const fetchText = url => fetchArticleText(url, timeoutMs);
+    const body = await (readBody ?? readPage)(article.url, fetchText);
     stage = 'validate-body';
     if (typeof body !== 'string' || !body.trim()) throw new Error('Missing article body');
     record('used');
@@ -56,8 +58,9 @@ export async function withArticleEvidence(article, directory, record, { sharedLi
     const diagnostic = error instanceof FeedCollectionError ? error.diagnostic : undefined;
     console.warn('Article body unavailable; using RSS excerpt', {
       feedId: feedIdPattern.test(article.feedId ?? '') ? article.feedId : '(unknown)',
-      stage,
-      ...(diagnostic && { reason: diagnostic.reason, status: diagnostic.status }),
+      stage, timeoutMs, elapsedMs: Math.round(performance.now() - started),
+      ...(diagnostic && { reason: diagnostic.reason }),
+      ...(diagnostic?.status !== undefined && { status: diagnostic.status }),
     });
     return article;
   }

@@ -16,6 +16,7 @@ function response(text, stopReason = 'end_turn') {
   return {
     stopReason,
     $metadata: { requestId: 'fixture-request' },
+    usage: { inputTokens: 20, outputTokens: 5 },
     output: { message: { content: [
       { reasoningContent: { reasoningText: { text: 'excluded reasoning' } } },
       { text },
@@ -47,6 +48,7 @@ test('defaults the region and model while requiring the unified selection prompt
     maxRecommendations: 3,
     historyDays: 7,
     timeoutMs: 150_000,
+    articleFetchTimeoutMs: 10_000,
     maxTokens: 2048,
     retryMaxTokens: 4096,
   });
@@ -54,7 +56,7 @@ test('defaults the region and model while requiring the unified selection prompt
     assert.throws(() => resolveRecommendationsConfig(legacy), /selectionPrompt/);
   }
   assert.throws(() => resolveRecommendationsConfig({ ...config, descriptionInstructions: [] }), /descriptionInstructions/);
-  for (const key of ['maxCandidates', 'maxRecommendations', 'historyDays']) {
+  for (const key of ['maxCandidates', 'maxRecommendations', 'historyDays', 'articleFetchTimeoutMs']) {
     for (const value of [0, -1, 1.5, '5', Number.MAX_SAFE_INTEGER + 1]) {
       assert.throws(() => resolveRecommendationsConfig({ ...config, [key]: value }), new RegExp(key));
     }
@@ -67,6 +69,11 @@ test('gpt-oss uses JSON first, preserves ranking and keeps preferences out of de
     response('SLO notes'), response('IAM notes'));
   const digest = await generateRecommendations({ articles, config, infer, now });
   assert.equal(digest.count, 2);
+  assert.equal(digest.diagnostics.bedrock.selection.calls, 1);
+  assert.equal(digest.diagnostics.bedrock.descriptions.calls, 2);
+  assert.equal(digest.diagnostics.bedrock.descriptions.inputTokens, 40);
+  assert.equal(digest.diagnostics.bedrock.descriptions.outputTokens, 10);
+  assert.equal(digest.diagnostics.bedrock.descriptions.stopReasons.end_turn, 2);
   assert.match(digest.xml, /SLO notes.*IAM notes/);
   assert.match(digest.xml, /xmlns:dc="http:\/\/purl\.org\/dc\/elements\/1\.1\/"/);
   assert.match(digest.xml, /<description>IAM notes<\/description><dc:source>AWS &amp; IAM<\/dc:source>/);
@@ -94,7 +101,7 @@ test('gpt-oss switches only the stage whose output fails and preserves its instr
   assert.equal(digest.count, 1);
   assert.match(digest.xml, /IAM notes/);
   assert.doesNotMatch(digest.xml, /wrong article/);
-  assert.deepEqual(digest.diagnostics.selection, { jsonRetries: 0, textFallbacks: 1 });
+  assert.deepEqual(digest.diagnostics.selection, { candidateCount: 2, limit: 2, selectedCount: 1, jsonRetries: 0, textFallbacks: 1 });
   assert.deepEqual(digest.diagnostics.descriptions, { retries: 1, failures: 0 });
   const [selectionJson, selectionText, descriptionsJson, descriptionText] = requests();
   assert.match(selectionJson.system[0].text, /JSON/);
@@ -223,7 +230,7 @@ test('other models keep structured output and retry a truncated response', async
   });
   assert.equal(digest.count, 1);
   const calls = requests();
-  assert.deepEqual(digest.diagnostics.selection, { jsonRetries: 1, textFallbacks: 0 });
+  assert.deepEqual(digest.diagnostics.selection, { candidateCount: 2, limit: 2, selectedCount: 1, jsonRetries: 1, textFallbacks: 0 });
   assert.deepEqual(calls.map(request => request.inferenceConfig.maxTokens), [2048, 4096, 2048]);
   assert.ok(calls.slice(0, 2).every(request => request.outputConfig.textFormat.type === 'json_schema'));
   assert.equal(calls[2].outputConfig, undefined);
@@ -270,7 +277,8 @@ test('logs a failed body fetch and still publishes the summary generated from th
   assert.equal(digest.count, 1);
   assert.match(digest.xml, /IAM notes/);
   assert.equal(digest.diagnostics.feeds.sre.failed, 1);
-  assert.deepEqual(warn.mock.calls[0].arguments, [
-    'Article body unavailable; using RSS excerpt', { feedId: 'sre', stage: 'feed-body-loader' },
-  ]);
+  const [message, { elapsedMs, ...details }] = warn.mock.calls[0].arguments;
+  assert.equal(message, 'Article body unavailable; using RSS excerpt');
+  assert.ok(elapsedMs >= 0);
+  assert.deepEqual(details, { feedId: 'sre', stage: 'feed-body-loader', timeoutMs: 10_000 });
 });

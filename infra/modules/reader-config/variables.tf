@@ -27,6 +27,7 @@ variable "recommendations" {
     maxRecommendations      = optional(number, 3)
     historyDays             = optional(number, 7)
     timeoutMs               = optional(number, 150000)
+    articleFetchTimeoutMs   = optional(number, 10000)
     maxTokens               = optional(number, 2048)
     retryMaxTokens          = optional(number, 4096)
   })
@@ -52,7 +53,7 @@ variable "recommendations" {
 
   validation {
     condition = var.recommendations == null ? true : alltrue([
-      for limit in [var.recommendations.maxCandidates, var.recommendations.maxRecommendations, var.recommendations.historyDays, var.recommendations.timeoutMs, var.recommendations.maxTokens, var.recommendations.retryMaxTokens] :
+      for limit in [var.recommendations.maxCandidates, var.recommendations.maxRecommendations, var.recommendations.historyDays, var.recommendations.timeoutMs, var.recommendations.articleFetchTimeoutMs, var.recommendations.maxTokens, var.recommendations.retryMaxTokens] :
       limit >= 1 && limit <= 9007199254740991 && floor(limit) == limit
     ])
     error_message = "Numeric recommendation limits must be positive safe integers."
