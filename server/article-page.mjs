@@ -21,14 +21,16 @@ const dispatcher = new Agent({
   },
 });
 
-export async function fetchArticleText(value) {
+export const defaultArticleFetchTimeoutMs = 10_000;
+
+export async function fetchArticleText(value, timeoutMs = defaultArticleFetchTimeoutMs) {
   const url = new URL(value);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.port ||
       isIP(url.hostname.replace(/^\[|\]$/g, ''))) {
     throw new Error('Unsupported article URL');
   }
   const { body } = await fetchFeed(url, {
-    followRedirects: false, timeoutMs: 5000, maxResponseBytes: 1_000_000,
+    followRedirects: false, timeoutMs, maxResponseBytes: 1_000_000,
     fetcher: (target, options) => fetch(target, { ...options, dispatcher }),
   });
   return body.toString('utf8');

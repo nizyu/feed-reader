@@ -19,6 +19,7 @@ feeds:
 recommendations:
   # Bedrockの呼び出し1回あたりのタイムアウト（ミリ秒）。既定値は150000です。
   # timeoutMs: 150000
+  # articleFetchTimeoutMs: 10000 # 記事本文の取得タイムアウト（ミリ秒）
   # 通常リクエストとJSON再試行の出力トークン上限です。
   # maxTokens: 2048
   # retryMaxTokens: 4096
