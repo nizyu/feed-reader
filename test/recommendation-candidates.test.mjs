@@ -21,7 +21,9 @@ test('candidate preparation keeps the newest entries and applies the limit after
   assert.deepEqual(identities(buildCandidates(articles, { now, maxCandidates: 3 })), [
     ['1', 'Update two'], ['2', 'Update one'], ['3', 'Legacy article at boundary'],
   ]);
-  assert.deepEqual(identities(buildCandidates(articles, { now, maxCandidates: 2 })), [
+  const counts = Object.create(null);
+  assert.deepEqual(identities(buildCandidates(articles, { now, maxCandidates: 2, counts })), [
     ['1', 'Update two'], ['2', 'Update one'],
   ]);
+  assert.deepEqual(counts['(unknown)'], { snapshot: 8, recent: 5, deduplicated: 3, candidates: 2 });
 });

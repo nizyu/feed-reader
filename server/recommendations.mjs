@@ -213,9 +213,34 @@ async function describeArticle(infer, config, { title, excerpt }, diagnostics) {
   });
 }
 
+function trackInference(infer, metrics) {
+  return async request => {
+    const started = performance.now();
+    metrics.calls++;
+    try {
+      const response = await infer(request);
+      metrics.inputTokens += response.usage?.inputTokens ?? 0;
+      metrics.outputTokens += response.usage?.outputTokens ?? 0;
+      const stopReason = response.stopReason ?? 'unknown';
+      metrics.stopReasons[stopReason] = (metrics.stopReasons[stopReason] ?? 0) + 1;
+      return response;
+    } catch (error) {
+      metrics.requestErrors++;
+      throw error;
+    } finally {
+      metrics.requestMs += Math.round(performance.now() - started);
+    }
+  };
+}
+
 export function createDigestDiagnostics() {
+  const inferenceMetrics = () => ({
+    calls: 0, inputTokens: 0, outputTokens: 0, requestErrors: 0, requestMs: 0, stopReasons: Object.create(null),
+  });
   return {
     feeds: Object.create(null),
+    candidateFeeds: Object.create(null),
+    bedrock: { selection: inferenceMetrics(), descriptions: inferenceMetrics() },
     selection: { candidateCount: 0, limit: 0, selectedCount: 0, jsonRetries: 0, textFallbacks: 0 },
     descriptions: { retries: 0, failures: 0 },
   };
@@ -223,11 +248,13 @@ export function createDigestDiagnostics() {
 
 export async function generateRecommendations({ articles, config, infer, bodyDirectory, diagnostics = createDigestDiagnostics(), now = Date.now() }) {
   config = resolveRecommendationsConfig(config);
-  const candidates = buildCandidates(articles, { now, maxCandidates: config.maxCandidates });
+  const candidates = buildCandidates(articles, { now, maxCandidates: config.maxCandidates, counts: diagnostics.candidateFeeds });
 
   diagnostics.selection.candidateCount = candidates.length;
   diagnostics.selection.limit = Math.min(config.maxRecommendations, candidates.length);
-  const selected = candidates.length ? await chooseArticles(infer, config, candidates, diagnostics.selection) : [];
+  const select = trackInference(infer, diagnostics.bedrock.selection);
+  const summarize = trackInference(infer, diagnostics.bedrock.descriptions);
+  const selected = candidates.length ? await chooseArticles(select, config, candidates, diagnostics.selection) : [];
   diagnostics.selection.selectedCount = selected.length;
   const linkCounts = new Map();
   for (const article of articles) linkCounts.set(article.url, (linkCounts.get(article.url) ?? 0) + 1);
@@ -249,7 +276,7 @@ export async function generateRecommendations({ articles, config, infer, bodyDir
         : article;
       if (!bodyDirectory) counts.feedOnly++;
       try {
-        const description = await describeArticle(infer, config, evidence, diagnostics.descriptions);
+        const description = await describeArticle(summarize, config, evidence, diagnostics.descriptions);
         const source = typeof article.source === 'string' ? article.source.trim() : '';
         items[index] = {
           title: article.title, link: article.url, description,

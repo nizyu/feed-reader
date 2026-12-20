@@ -16,6 +16,7 @@ function response(text, stopReason = 'end_turn') {
   return {
     stopReason,
     $metadata: { requestId: 'fixture-request' },
+    usage: { inputTokens: 20, outputTokens: 5 },
     output: { message: { content: [
       { reasoningContent: { reasoningText: { text: 'excluded reasoning' } } },
       { text },
@@ -68,6 +69,11 @@ test('gpt-oss uses JSON first, preserves ranking and keeps preferences out of de
     response('SLO notes'), response('IAM notes'));
   const digest = await generateRecommendations({ articles, config, infer, now });
   assert.equal(digest.count, 2);
+  assert.equal(digest.diagnostics.bedrock.selection.calls, 1);
+  assert.equal(digest.diagnostics.bedrock.descriptions.calls, 2);
+  assert.equal(digest.diagnostics.bedrock.descriptions.inputTokens, 40);
+  assert.equal(digest.diagnostics.bedrock.descriptions.outputTokens, 10);
+  assert.equal(digest.diagnostics.bedrock.descriptions.stopReasons.end_turn, 2);
   assert.match(digest.xml, /SLO notes.*IAM notes/);
   assert.match(digest.xml, /xmlns:dc="http:\/\/purl\.org\/dc\/elements\/1\.1\/"/);
   assert.match(digest.xml, /<description>IAM notes<\/description><dc:source>AWS &amp; IAM<\/dc:source>/);
