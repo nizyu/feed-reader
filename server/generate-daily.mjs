@@ -11,6 +11,9 @@ import { generateRecommendations, resolveRecommendationsConfig } from './recomme
 import { mergeDigestHistory } from './digest-history.mjs';
 
 const snapshotPath = join(dataDirectory, snapshotKey);
+const readPreviousDigest = () => readFile(dailyFile, 'utf8').catch(error => {
+  if (error.code !== 'ENOENT') throw error;
+});
 let operation = 'read configuration';
 let client;
 
@@ -20,10 +23,12 @@ try {
   operation = 'read feed snapshots';
   const snapshot = await readFile(snapshotPath, 'utf8');
   const articles = snapshotArticles(JSON.parse(snapshot));
+  operation = 'read digest history';
+  const previousXml = await readPreviousDigest();
   operation = `call Bedrock (${config.modelId}, ${config.region})`;
   client = new BedrockRuntimeClient({ region: config.region });
   const { xml, count } = await generateRecommendations({
-    config, articles, bodyDirectory: process.env.FEED_BODY_LOADERS_DIR ?? bodyLoadersDirectory,
+    config, articles, previousXml, bodyDirectory: process.env.FEED_BODY_LOADERS_DIR ?? bodyLoadersDirectory,
     infer: request => sendRecommendationRequest(client, request, config.timeoutMs),
   });
   operation = 'write digest';
@@ -31,9 +36,7 @@ try {
   const temporary = `${dailyFile}.${randomUUID()}.tmp`;
   await mkdir(lock);
   try {
-    const previous = await readFile(dailyFile, 'utf8').catch(error => {
-      if (error.code !== 'ENOENT') throw error;
-    });
+    const previous = await readPreviousDigest();
     await writeFile(temporary, mergeDigestHistory(previous, xml, config.historyDays));
     await rename(temporary, dailyFile);
   } finally {

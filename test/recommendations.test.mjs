@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { mergeDigestHistory } from '../server/digest-history.mjs';
 import { generateRecommendations, resolveRecommendationsConfig } from '../server/recommendations.mjs';
 
 const now = Date.parse('2026-12-15T10:00:00Z');
@@ -117,7 +118,7 @@ test('gpt-oss switches only the stage whose output fails and preserves its instr
     assert.ok(!JSON.stringify(request).includes('Prefer operational examples.'));
     assert.ok(!JSON.stringify(request).includes(config.selectionPrompt));
   }
-  assert.deepEqual(Object.keys(JSON.parse(descriptionText.messages[0].content[0].text)), ['title', 'excerpt']);
+  assert.deepEqual(Object.keys(JSON.parse(descriptionText.messages[0].content[0].text)), ['title', 'excerpt', 'evidenceType']);
 });
 
 test('custom descriptions preserve their line breaks with and without retry', async t => {
@@ -273,7 +274,11 @@ test('logs a failed body fetch and still publishes the summary generated from th
     articles: [{ ...articles[0], feedId: 'sre' }], config, infer, now, bodyDirectory: directory,
   });
 
-  assert.equal(JSON.parse(requests()[1].messages[0].content[0].text).excerpt, articles[0].excerpt);
+  const description = requests()[1];
+  assert.equal(JSON.parse(description.messages[0].content[0].text).excerpt, articles[0].excerpt);
+  assert.equal(JSON.parse(description.messages[0].content[0].text).evidenceType, 'feed');
+  assert.match(description.system[0].text, /RSS\/Atomのタイトルとフィード抜粋のみ/);
+  assert.match(digest.xml, /<fr:evidence>feed<\/fr:evidence>/);
   assert.equal(digest.count, 1);
   assert.match(digest.xml, /IAM notes/);
   assert.equal(digest.diagnostics.feeds.sre.failed, 1);
@@ -281,4 +286,50 @@ test('logs a failed body fetch and still publishes the summary generated from th
   assert.equal(message, 'Article body unavailable; using RSS excerpt');
   assert.ok(elapsedMs >= 0);
   assert.deepEqual(details, { feedId: 'sre', stage: 'feed-body-loader', timeoutMs: 10_000 });
+});
+
+test('previously recommended candidates are excluded before the candidate cap and all-seen inputs spend no inference tokens', async t => {
+  const first = stubInference(t, response('{"recommendations":[{"id":"1"}]}'), response('First digest'));
+  const old = await generateRecommendations({ articles, config, infer: first.infer, now: now - 500 });
+  first.requests();
+  const previousXml = mergeDigestHistory(undefined, old.xml, 7);
+  const second = stubInference(t, response('{"recommendations":[{"id":"1"}]}'), response('Second digest'));
+  const digest = await generateRecommendations({
+    articles, previousXml, config: { ...config, maxCandidates: 1 }, infer: second.infer, now,
+  });
+  const [selection] = second.requests();
+  assert.deepEqual(JSON.parse(selection.messages[0].content[0].text).candidates.map(a => a.title), ['SLO tooling']);
+  assert.equal(digest.diagnostics.candidateFeeds['(unknown)'].alreadyRecommended, 1);
+  const merged = mergeDigestHistory(previousXml, digest.xml, 7);
+  const third = stubInference(t);
+  const empty = await generateRecommendations({ articles, previousXml: merged, config, infer: third.infer, now: now + 1000 });
+  assert.equal(empty.count, 0);
+  assert.equal(third.requests().length, 0);
+});
+
+test('uses body-specific instructions when a body loader succeeds', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'digest-body-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await mkdir(join(directory, 'sre'));
+  await writeFile(join(directory, 'sre/body.mjs'), "export function readBody() { return 'Actual extracted article'; }");
+  const { infer, requests } = stubInference(t, response('{"recommendations":[{"id":"1"}]}'), response('Summary'));
+  const { xml } = await generateRecommendations({
+    articles: [{ ...articles[0], feedId: 'sre' }], config, infer, now, bodyDirectory: directory,
+  });
+  const description = requests()[1];
+  assert.deepEqual(JSON.parse(description.messages[0].content[0].text), {
+    title: articles[0].title, excerpt: 'Actual extracted article', evidenceType: 'body',
+  });
+  assert.match(description.system[0].text, /取得した記事本文の抽出テキスト/);
+  assert.match(xml, /<fr:evidence>body<\/fr:evidence>/);
+});
+
+test('gpt-oss-120b uses the same validated selection fallback as 20b', async t => {
+  const { infer, requests } = stubInference(t, response('not JSON'), response('1'), response('Summary'));
+  const digest = await generateRecommendations({
+    articles, config: { ...config, modelId: 'openai.gpt-oss-120b-1:0' }, infer, now,
+  });
+  assert.equal(digest.count, 1);
+  assert.equal(digest.diagnostics.selection.textFallbacks, 1);
+  assert.ok(requests().every(request => request.modelId === 'openai.gpt-oss-120b-1:0' && !request.outputConfig));
 });

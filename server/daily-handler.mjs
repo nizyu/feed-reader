@@ -7,7 +7,7 @@ import { snapshotKey } from './feed-config.mjs';
 import { readReaderConfig, requireOutputBucket } from './reader-config.mjs';
 import { readS3Json } from './s3-json.mjs';
 import { BedrockOutputError, createDigestDiagnostics, generateRecommendations, resolveRecommendationsConfig } from './recommendations.mjs';
-import { publishDigestHistory } from './digest-s3.mjs';
+import { publishDigestHistory, readDigestHistory } from './digest-s3.mjs';
 
 const s3 = new S3Client();
 
@@ -22,8 +22,9 @@ export async function handler() {
   try {
     const snapshot = await readS3Json(s3, Bucket, snapshotKey);
     const articles = snapshotArticles(snapshot);
+    const previousXml = await readDigestHistory(s3, Bucket);
     const { xml, count } = await generateRecommendations({
-      config, articles, diagnostics, bodyDirectory: fileURLToPath(new URL('./body-loaders/', import.meta.url)),
+      config, articles, previousXml, diagnostics, bodyDirectory: fileURLToPath(new URL('./body-loaders/', import.meta.url)),
       infer: request => sendRecommendationRequest(bedrock, request, config.timeoutMs),
     });
     await publishDigestHistory(s3, Bucket, xml, config.historyDays);
