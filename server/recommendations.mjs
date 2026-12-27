@@ -1,3 +1,4 @@
+import { gemma4 } from './bedrock-recommendations.mjs';
 import { withArticleEvidence } from './article-evidence.mjs';
 import { defaultArticleFetchTimeoutMs } from './article-page.mjs';
 import { rss } from './feed-xml.mjs';
@@ -11,6 +12,7 @@ const models = new Map([
   ['us.openai.gpt-6-luna', true],
   [gptOss20b, false],
   [gptOss120b, false],
+  [gemma4, false],
   ['us.amazon.nova-2-lite-v1:0', false],
   ['us.amazon.ergo-1.0', true],
   ['us.anthropic.claude-haiku-5-5', true],
@@ -150,7 +152,7 @@ async function recommend({ infer, modelId, maxTokens, retryMaxTokens, stage, ins
 }
 
 async function preferJson(request, textFallback, diagnostics) {
-  const useFallback = [gptOss20b, gptOss120b].includes(request.modelId);
+  const useFallback = [gptOss20b, gptOss120b, gemma4].includes(request.modelId);
   try {
     return await recommend({
       ...request,
@@ -160,7 +162,7 @@ async function preferJson(request, textFallback, diagnostics) {
     });
   } catch (error) {
     if (!useFallback || !(error instanceof BedrockOutputError) || !error.retryable) throw error;
-    console.warn(`${error.message}. Retrying with the gpt-oss text format.`);
+    console.warn(`${error.message}. Retrying with the article ID text format.`);
     diagnostics.textFallbacks++;
     return textFallback();
   }
