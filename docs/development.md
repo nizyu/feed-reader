@@ -4,9 +4,9 @@
 
 GitHub Actionsは、PRの作成時とPRブランチへのコミット追加時に、Node.jsのテスト、サイトとLambdaのビルド、Terraformの検証とモックテストを実行します。
 
-`npm test` で、推薦のJSON検証と代替出力、設定ファイルの読み込み、フィード収集と失敗時の保持を確認できます。テストはAWSや外部フィードに接続しません。
+`npm test` で、推薦のJSON検証と代替出力、設定ファイルの読み込み、フィード収集と失敗時の保持、外部アクションのURL生成・共有・コピーのフォールバックを確認できます。テストはAWSや外部フィードに接続しません。
 
-公開用の `feeds.json` は、ローカルとTerraformで同じ [テストデータ](../test/fixtures/public-feeds.json) を使って検証します。AWS側のテストにはモックプロバイダーを使います。
+公開用の `feeds.json` は、ローカルとTerraformで同じ [テストデータ](../test/fixtures/public-feeds.json) を使って検証します。公開用の `external-actions.json` も、既定値と指定順序を[共有テストデータ](../test/fixtures/external-actions.json)で検証します。AWS側のテストにはモックプロバイダーを使います。
 
 ```sh
 npm run work:init

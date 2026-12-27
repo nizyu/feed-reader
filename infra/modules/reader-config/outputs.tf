@@ -12,3 +12,8 @@ output "feed_collection" {
   value     = var.feed_collection
   sensitive = true
 }
+
+output "external_actions" {
+  value     = var.external_actions
+  sensitive = true
+}

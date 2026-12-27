@@ -2,7 +2,8 @@ import { readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { defineConfig, normalizePath } from 'vite';
 import { dailyFile, dataDirectory, siteDirectory } from './work-paths.mjs';
-import { configUri } from './server/reader-config.mjs';
+import { configUri, readReaderConfig } from './server/reader-config.mjs';
+import { normalizeExternalActions } from './external-actions.mjs';
 import { isSnapshotKey } from './server/snapshots.mjs';
 import { dailyFeed, dailyUrl, loadFeeds, publishedFeeds } from './server/feed-config.mjs';
 
@@ -11,6 +12,11 @@ async function serveSnapshots(req, res, next) {
   if (req.method !== 'GET') return next();
   if (pathname.startsWith('/private/')) return res.writeHead(404).end();
   try {
+    if (pathname === '/external-actions.json') {
+      const { externalActions } = await readReaderConfig();
+      return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+        .end(JSON.stringify(normalizeExternalActions(externalActions)));
+    }
     if (pathname === '/feeds.json') {
       const feeds = publishedFeeds(await loadFeeds());
       try {

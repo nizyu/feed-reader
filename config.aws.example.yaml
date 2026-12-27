@@ -4,6 +4,14 @@
 # Terraform が設定を非公開S3上の2つのJSONに分けます。
 # 各Lambdaの READER_CONFIG_URI には、そのLambda用の S3 URI が設定されます。
 # outputBucket は Terraform が生成するJSONに配信用バケット名として追加します。
+# 記事一覧とダイジェストに表示する外部アクション。省略時は以下の順序です。
+# 外部サービスをすべて非表示にする場合は externalActions: [] とします。
+# 共有・URLコピーはブラウザーに応じて自動表示されます。
+externalActions:
+  - chatgpt
+  - raindrop
+  - hatena
+
 feeds:
   # id は公開RSSのURLに使われます。同じ購読先には同じIDを使います。
   - id: zenn

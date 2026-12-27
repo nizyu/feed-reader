@@ -107,6 +107,10 @@ locals {
     local.recommendations_enabled ? [local.daily_feed] : [],
     local.public_feeds
   ))
+  public_manifests = {
+    "feeds.json"            = local.deployed_feeds_json
+    "external-actions.json" = jsonencode(nonsensitive(module.reader_config.external_actions))
+  }
   mime = {
     js          = "application/javascript", css = "text/css", html = "text/html",
     png         = "image/png", xml = "application/xml", json = "application/json",
@@ -116,9 +120,7 @@ locals {
 
 resource "aws_s3_object" "app" {
   for_each = {
-    for path in setunion(fileset(local.dist, "**"), ["feeds.json"]) : path => (
-      path == "feeds.json" ? local.deployed_feeds_json : null
-    )
+    for path in setunion(fileset(local.dist, "**"), keys(local.public_manifests)) : path => lookup(local.public_manifests, path, null)
   }
   bucket        = aws_s3_bucket.site.id
   key           = each.key

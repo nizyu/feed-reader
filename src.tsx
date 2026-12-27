@@ -1,5 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import {articleAction, browserActionId, defaultExternalActions, normalizeExternalActions, runBrowserAction} from './external-actions.mjs';
+import type {ActionId, BrowserActionResult} from './external-actions.mjs';
 
 type Feed={showDescription?:boolean,digestFilterDescription?:string,name:string,url:string};
 type Item={evidence?:string,description?:string,source?:string,title:string,link:string,date:number};
@@ -39,17 +41,6 @@ function parse(xml:string,base:string,feed:Feed){
   });
   return { items, updated };
 }
-function chatGptArticleUrl(articleUrl: string) {
-  const url = new URL('https://chatgpt.com/');
-  const prompt = [
-    '次の記事を読み、要点を日本語で3つ以内にまとめてください。',
-    '記事を読めない場合は、その旨を伝えてください。',
-    articleUrl,
-  ].join('\n');
-  url.searchParams.set('q', prompt);
-  return url.href;
-}
-
 function articleHash(url: string) {
   return '#articles/' + encodeURIComponent(url);
 }
@@ -59,24 +50,95 @@ function snapshotIsStale(feed: Section, now: number) {
   return feed.updated !== undefined && now - feed.updated >= hours * 60 * 60 * 1000;
 }
 
-function ArticleCard({ item, dateLabel }: { item: Item, dateLabel: string }) {
+function ArticleActions({ item, actions }: { item: Item, actions: ActionId[] }) {
+  const [result, setResult] = useState<BrowserActionResult | null>(null);
+  const browserAction = browserActionId(item, navigator);
+  const browserLabel = browserAction === 'share' ? '記事を共有' : '記事のURLをコピー';
+
+  async function handleAction(id: 'share' | 'copy') {
+    setResult(null);
+    setResult(await runBrowserAction(id, item, navigator));
+  }
+
+  return (
+    <>
+      <div className="article-actions" role="group" aria-label={item.title + 'の記事操作'}>
+        {actions.map(id => {
+          const action = articleAction(id, item);
+          return (
+            <a key={id} className="article-action" aria-label={action.title + '：' + item.title} title={action.title}
+              href={action.href} target="_blank" rel="noopener noreferrer">{action.label}</a>
+          );
+        })}
+        <button type="button" className="article-action article-browser-action"
+          aria-label={browserLabel + '：' + item.title} title={browserLabel}
+          onClick={() => void handleAction(browserAction)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {browserAction === 'share' ? (
+              <>
+                <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+                <path d="m8.7 10.5 6.6-4M8.7 13.5l6.6 4"/>
+              </>
+            ) : (
+              <>
+                <rect x="8" y="8" width="13" height="13" rx="2"/>
+                <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>
+              </>
+            )}
+          </svg>
+        </button>
+      </div>
+      <div className="article-action-status" role="status">
+        {result === 'copied' && 'URLをコピーしました。'}
+        {result === 'manual' && '自動でコピーできませんでした。次のURLを手動でコピーしてください。'}
+      </div>
+      {result === 'manual' && (
+        <input className="article-copy-url" aria-label="コピーする記事URL" readOnly value={item.link}
+          onFocus={event => event.currentTarget.select()} />
+      )}
+    </>
+  );
+}
+
+function ArticleCard({ item, dateLabel, actions }: { item: Item, dateLabel: string, actions: ActionId[] }) {
   return (
     <article>
       <small>{item.source}{dateLabel && '　' + dateLabel}{item.evidence === 'body' && ' · 本文を参照'}{item.evidence === 'feed' && ' · RSS抜粋を参照'}</small>
       <a className="article-title" href={item.link} target="_blank" rel="noreferrer">{item.title}</a>
       {item.description && <p className="article-description">{item.description}</p>}
-      <a className="article-chat" aria-label={item.title + 'をChatGPTで要約・質問'} title="ChatGPTで要約・質問" href={chatGptArticleUrl(item.link)} target="_blank" rel="noopener noreferrer">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-          <path d="M20 14a3 3 0 0 1-3 3H9l-5 4v-4a3 3 0 0 1-2-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3z"/>
-          <path d="M6 8h10M6 12h7"/>
-        </svg>
-      </a>
+      <ArticleActions item={item} actions={actions} />
     </article>
   );
 }
 
 function App(){
   const [sections,setSections]=useState<Section[]>([]),[busy,setBusy]=useState(true),[notice,setNotice]=useState('');
+  const [actions, setActions] = useState<ActionId[]>([]);
+  const [actionNotice, setActionNotice] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadActions() {
+      try {
+        const response = await fetch('/external-actions.json', {
+          cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+        });
+        // An older static deployment may not have this manifest (S3 can return 403 for missing objects).
+        if (response.status === 404 || response.status === 403) {
+          setActions([...defaultExternalActions]);
+          return;
+        }
+        if (!response.ok) throw Error();
+        const value = await response.json();
+        if (!Array.isArray(value)) throw Error();
+        setActions(normalizeExternalActions(value));
+      } catch {
+        if (!controller.signal.aborted) setActionNotice('記事操作の設定を取得できませんでした。');
+      }
+    }
+    void loadActions();
+    return () => controller.abort();
+  }, []);
   const [now, setNow] = useState(Date.now);
   const [view, setView] = useState(() => window.location.hash);
   const articleHeading = useRef<HTMLHeadingElement>(null);
@@ -192,6 +254,7 @@ function App(){
         </nav>
         <div className="feed-status" role="status">
           {notice}
+          {actionNotice && <div>{actionNotice}</div>}
           {activeFeed?.error && (
             <div>{activeFeed.name}：{activeFeed.error}</div>
           )}
@@ -218,11 +281,11 @@ function App(){
             <section key={day} className="digest-day">
               <h3>{day}</h3>
               {entries.map((item, index) => (
-                <ArticleCard key={index} item={item} dateLabel={item.date ? digestTime.format(item.date) : ''} />
+                <ArticleCard key={activeFeed!.url + ":" + item.link + ":" + index} item={item} actions={actions} dateLabel={item.date ? digestTime.format(item.date) : ''} />
               ))}
             </section>
           )) : items.map((item, index) => (
-            <ArticleCard key={index} item={item} dateLabel={item.date ? new Date(item.date).toLocaleDateString('ja-JP') : ''} />
+            <ArticleCard key={activeFeed!.url + ":" + item.link + ":" + index} item={item} actions={actions} dateLabel={item.date ? new Date(item.date).toLocaleDateString('ja-JP') : ''} />
           ))}
           {(busy || pendingFeed) && <p role="status">読み込み中…</p>}
           {!busy && !pendingFeed && !notice && !activeFeed?.error && !items.length && <p>表示する記事がありません。</p>}
