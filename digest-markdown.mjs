@@ -33,6 +33,38 @@ export function normalizeDigestMarkdown(description) {
   }).join('\n');
 }
 
+// CommonMark cannot close a strong span after Japanese closing punctuation
+// when prose follows immediately (e.g. **「重要」**です). Repair only paired
+// literal markers in paragraph text, never escaped Markdown or code.
+function repairJapaneseStrong() {
+  return (tree, file) => {
+    const source = String(file.value);
+    function visit(node) {
+      if (!Array.isArray(node.children)) return;
+      if (node.type === 'paragraph') {
+        node.children = node.children.flatMap(child => {
+          if (child.type !== 'text' || !child.position ||
+            source.slice(child.position.start.offset, child.position.end.offset) !== child.value) return [child];
+          const matches = [...child.value.matchAll(/(?<!\*)\*\*([^*\n]+?[）】」』〉》])\*\*(?!\*)(?=[\p{L}\p{N}])/gu)];
+          if (!matches.length) return [child];
+          const nodes = [];
+          let offset = 0;
+          for (const match of matches) {
+            if (match.index > offset) nodes.push({ type: 'text', value: child.value.slice(offset, match.index) });
+            nodes.push({ type: 'strong', children: [{ type: 'text', value: match[1] }] });
+            offset = match.index + match[0].length;
+          }
+          if (offset < child.value.length) nodes.push({ type: 'text', value: child.value.slice(offset) });
+          return nodes;
+        });
+      } else {
+        node.children.forEach(visit);
+      }
+    }
+    visit(tree);
+  };
+}
+
 const sectionHeading = ({ children }) => createElement('h5', null, children);
 const components = Object.fromEntries(
   ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map(tag => [tag, sectionHeading])
@@ -50,6 +82,7 @@ export function DigestMarkdown({ description }) {
   return createElement('div', { className: 'digest-description' },
     createElement(Markdown, {
       allowedElements,
+      remarkPlugins: [repairJapaneseStrong],
       unwrapDisallowed: true,
       urlTransform: () => '',
       components,
