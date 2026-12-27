@@ -1,5 +1,36 @@
+import { createHash } from 'node:crypto';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { rss } from './feed-xml.mjs';
+
+// Expose only a stable digest of the private candidate key, never the key itself.
+export function digestArticleId(article) {
+  return createHash('sha256').update(article.entryKey ?? article.url).digest('hex');
+}
+
+const articleIdPattern = /^[a-f0-9]{64}$/;
+const legacyKey = item => JSON.stringify([item.link, item.title]);
+
+// Before article IDs were published, only the public link and title are available.
+// Preserve distinct updates at a shared URL even when migrating old digests.
+function historyIndex() {
+  const ids = new Set();
+  const legacy = new Set();
+  const pairs = new Set();
+  return {
+    has(item) {
+      const key = legacyKey(item);
+      return item['fr:articleId']
+        ? ids.has(item['fr:articleId']) || legacy.has(key)
+        : pairs.has(key);
+    },
+    add(item) {
+      const key = legacyKey(item);
+      if (item['fr:articleId']) ids.add(item['fr:articleId']);
+      else legacy.add(key);
+      pairs.add(key);
+    },
+  };
+}
 
 const dayInMilliseconds = 86_400_000;
 const parser = new XMLParser({
@@ -26,6 +57,7 @@ function readDigest(xml) {
       title: item.title,
       link: item.link,
       description: item.description ?? '',
+      ...(typeof item['fr:articleId'] === 'string' && articleIdPattern.test(item['fr:articleId']) ? { 'fr:articleId': item['fr:articleId'] } : {}),
       ...(['body', 'feed'].includes(item['fr:evidence']) ? { 'fr:evidence': item['fr:evidence'] } : {}),
       ...(item['dc:source'] ? { 'dc:source': item['dc:source'] } : {}),
     };
@@ -33,14 +65,34 @@ function readDigest(xml) {
   return { updated, items };
 }
 
+export function previouslyRecommended(previousXml, historyDays, now) {
+  const index = historyIndex();
+  if (previousXml !== undefined) {
+    const previous = readDigest(previousXml);
+    const cutoff = Math.max(now, previous.updated) - historyDays * dayInMilliseconds;
+    for (const item of previous.items) {
+      if (item.published > cutoff) index.add(item);
+    }
+  }
+  return article => index.has({
+    link: article.url, title: article.title, 'fr:articleId': digestArticleId(article),
+  });
+}
+
 export function mergeDigestHistory(previousXml, currentXml, historyDays) {
   const current = readDigest(currentXml);
   const previous = previousXml === undefined ? { updated: current.updated, items: [] } : readDigest(previousXml);
   const updated = Math.max(current.updated, previous.updated);
   const cutoff = updated - historyDays * dayInMilliseconds;
-  const kept = [...current.items, ...previous.items.filter(item => item.published !== current.updated)]
+  const index = historyIndex();
+  const kept = [...current.items, ...previous.items]
     .filter(item => item.published > cutoff)
-    .sort((a, b) => b.published - a.published);
+    .sort((a, b) => b.published - a.published)
+    .filter(item => {
+      if (index.has(item)) return false;
+      index.add(item);
+      return true;
+    });
 
   const ranks = new Map();
   const items = kept.map(({ published, ...item }) => {

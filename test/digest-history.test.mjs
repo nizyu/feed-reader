@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { XMLParser } from 'fast-xml-parser';
-import { mergeDigestHistory } from '../server/digest-history.mjs';
-import { publishDigestHistory } from '../server/digest-s3.mjs';
+import { digestArticleId, mergeDigestHistory, previouslyRecommended } from '../server/digest-history.mjs';
+import { publishDigestHistory, readDigestHistory } from '../server/digest-s3.mjs';
 import { rss } from '../server/feed-xml.mjs';
 
 const now = Date.parse('2026-12-15T10:05:00Z');
@@ -36,7 +36,7 @@ test('history migrates an undated legacy digest, keeps ranking, and applies the 
   assert.ok(history.item.every(item => item.guid['@_isPermaLink'] === 'false'));
 });
 
-test('empty and retried generations preserve earlier runs and replace the same timestamp', () => {
+test('empty and retried generations preserve earlier runs and deduplicate within the same timestamp', () => {
   const first = mergeDigestHistory(undefined, draft(now - day, 'First run'), 7);
   const empty = mergeDigestHistory(first, draft(now), 7);
   assert.deepEqual(channelOf(empty).item.map(item => item.title), ['First run']);
@@ -75,5 +75,82 @@ test('initial S3 publication is create-only and remerges a concurrent write', as
   } };
   await publishDigestHistory(s3, 'site', draft(now, 'New digest'), 7);
   assert.equal(reads, 2);
+  assert.equal(writes, 2);
+});
+
+function identified(date, ...articles) {
+  return rss('今日のおすすめ', articles.map(article => ({
+    title: article.title, link: article.url, description: article.title,
+    'fr:articleId': digestArticleId(article), 'fr:evidence': 'body',
+  })), date);
+}
+
+test('stable IDs deduplicate repeated articles even if the title changes and keep distinct updates sharing a URL', () => {
+  const first = { url, title: 'Original', entryKey: 'private-key-one' };
+  const second = { url, title: 'Same URL, different update', entryKey: 'private-key-two' };
+  const changed = { ...first, title: 'New title' };
+  const before = identified(now - day, first, second);
+  const isSeen = previouslyRecommended(before, 7, now);
+  assert.equal(isSeen(changed), true);
+  assert.equal(isSeen(second), true);
+  assert.equal(isSeen({ ...second, entryKey: 'third' }), false);
+  const xml = mergeDigestHistory(before, identified(now, changed), 7);
+  assert.deepEqual(channelOf(xml).item.map(item => item.title), ['New title', second.title]);
+  assert.equal(channelOf(xml).item[0]['fr:articleId'], digestArticleId(first));
+  assert.doesNotMatch(xml, /private-key/);
+});
+
+test('legacy histories collapse repeated public link/title pairs but retain separate updates at one URL', () => {
+  const previous = rss('今日のおすすめ', [
+    { title: 'Repeated', link: url, pubDate: new Date(now - day).toUTCString() },
+    { title: 'Repeated', link: url, pubDate: new Date(now - day * 2).toUTCString() },
+    { title: 'Separate', link: url, pubDate: new Date(now - day * 2).toUTCString() },
+  ], now - day);
+  const seen = previouslyRecommended(previous, 7, now);
+  assert.equal(seen({ url, title: 'Repeated', entryKey: 'new-key' }), true);
+  assert.equal(seen({ url, title: 'New update', entryKey: 'newer-key' }), false);
+  const merged = mergeDigestHistory(previous, identified(now, { url, title: 'Repeated', entryKey: 'new-key' }), 7);
+  assert.deepEqual(channelOf(merged).item.map(item => item.title), ['Repeated', 'Separate']);
+  assert.equal(previouslyRecommended(previous, 1, now)({ url, title: 'Repeated' }), false);
+});
+
+test('same-second publications preserve distinct articles and an empty rerun does not erase them', () => {
+  const first = { url, title: 'First', entryKey: 'a' };
+  const second = { url, title: 'Second', entryKey: 'b' };
+  const prior = identified(now, first);
+  const merged = mergeDigestHistory(prior, identified(now, second), 7);
+  assert.deepEqual(channelOf(merged).item.map(item => item.title), ['Second', 'First']);
+  assert.equal(mergeDigestHistory(merged, draft(now), 7), merged);
+});
+
+test('reads prior S3 history before selection or handles a missing object', async () => {
+  const old = draft(now - day, 'Already selected');
+  const s3 = { send: async command => {
+    assert.ok(command instanceof GetObjectCommand);
+    assert.equal(command.input.Key, 'summaries/daily.xml');
+    return { ETag: '"etag"', Body: { transformToString: async () => old } };
+  } };
+  assert.equal(await readDigestHistory(s3, 'site'), old);
+  s3.send = async () => { throw { name: 'NoSuchKey' }; };
+  assert.equal(await readDigestHistory(s3, 'site'), undefined);
+  s3.send = async () => { throw { $metadata: { httpStatusCode: 500 } }; };
+  await assert.rejects(readDigestHistory(s3, 'site'), error => error.$metadata.httpStatusCode === 500);
+});
+
+test('S3 remerge deduplicates the same article selected by two concurrent jobs', async () => {
+  const article = { url, title: 'Concurrent selection', entryKey: 'same-key' };
+  const other = { url, title: 'Distinct update', entryKey: 'another-key' };
+  let writes = 0;
+  let reads = 0;
+  const s3 = { send: async command => {
+    if (command instanceof GetObjectCommand) {
+      if (++reads === 1) throw { name: 'NoSuchKey' };
+      return { ETag: '"new"', Body: { transformToString: async () => identified(now, article, other) } };
+    }
+    if (++writes === 1) throw { $metadata: { httpStatusCode: 412 } };
+    assert.equal(command.input.IfMatch, '"new"');
+    assert.deepEqual(channelOf(command.input.Body).item.map(item => item.title), ['Concurrent selection', 'Distinct update']);
+  } };
+  await publishDigestHistory(s3, 'site', identified(now, article), 7);
   assert.equal(writes, 2);
 });

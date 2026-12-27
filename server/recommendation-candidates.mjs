@@ -1,6 +1,6 @@
 const dayInMilliseconds = 86_400_000;
 
-export function buildCandidates(articles, { now, maxCandidates, counts }) {
+export function buildCandidates(articles, { now, maxCandidates, counts, isPreviouslyRecommended = () => false }) {
   const recent = articles.filter(({ published }) =>
     Number.isFinite(published) && published >= now - dayInMilliseconds && published <= now)
     .sort((a, b) => b.published - a.published);
@@ -10,11 +10,17 @@ export function buildCandidates(articles, { now, maxCandidates, counts }) {
     if (!unique.has(key)) unique.set(key, article);
   }
   const deduplicated = [...unique.values()];
-  const candidates = deduplicated.slice(0, maxCandidates);
+  const alreadyRecommended = [];
+  const eligible = deduplicated.filter(article => {
+    if (!isPreviouslyRecommended(article)) return true;
+    alreadyRecommended.push(article);
+    return false;
+  });
+  const candidates = eligible.slice(0, maxCandidates);
   if (counts) {
-    for (const [stage, entries] of Object.entries({ snapshot: articles, recent, deduplicated, candidates })) {
+    for (const [stage, entries] of Object.entries({ snapshot: articles, recent, deduplicated, alreadyRecommended, candidates })) {
       for (const { feedId } of entries) {
-        const feed = counts[feedId ?? '(unknown)'] ??= { snapshot: 0, recent: 0, deduplicated: 0, candidates: 0 };
+        const feed = counts[feedId ?? '(unknown)'] ??= { snapshot: 0, recent: 0, deduplicated: 0, alreadyRecommended: 0, candidates: 0 };
         feed[stage]++;
       }
     }
