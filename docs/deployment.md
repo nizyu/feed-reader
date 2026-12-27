@@ -83,7 +83,7 @@ Lambda@Edgeを使う場合は、CloudFrontと同一アカウントの `us-east-1
 
 CloudFrontの最小TTLと既定TTLは0秒、最大TTLは1年です。生成したフィードXMLは `s-maxage=300`、ダイジェストXMLは `s-maxage=600` を返すため、CloudFrontはそれぞれ5分・10分キャッシュできます。ブラウザー向けは `max-age=0` です。既存のXMLには、対応するLambdaが次に書き込んだときに新しいヘッダーが付きます。
 
-`index.html`、`sw.js`、`feeds.json` は再検証し、`assets/` 配下のビルド成果物は1年間キャッシュできます。
+`index.html`、`sw.js`、`feeds.json`、`external-actions.json` は再検証し、`assets/` 配下のビルド成果物は1年間キャッシュできます。
 
 ## 更新と公開範囲
 

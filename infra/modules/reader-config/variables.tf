@@ -79,3 +79,18 @@ variable "feed_collection" {
     error_message = "Feed collection settings must be positive safe integers."
   }
 }
+
+variable "external_actions" {
+  type        = list(string)
+  default     = ["chatgpt", "raindrop", "hatena"]
+  nullable    = false
+  description = "Public ordered list of built-in article action IDs."
+
+  validation {
+    condition = alltrue([
+      for action in var.external_actions :
+      try(contains(["chatgpt", "raindrop", "hatena"], action), false)
+    ]) && length(distinct(var.external_actions)) == length(var.external_actions)
+    error_message = "externalActions must be a list of unique supported action IDs."
+  }
+}

@@ -1,6 +1,14 @@
 # ローカル実行用。アプリのルートに config.yaml としてコピーします。
 # READER_CONFIG_URI の既定値は config.yaml です。別ファイルや非公開S3も指定できます。
 # 収集結果とダイジェストは work/data/ に保存されます。outputBucket は不要です。
+# 記事一覧とダイジェストに表示する外部アクション。省略時は以下の順序です。
+# 外部サービスをすべて非表示にする場合は externalActions: [] とします。
+# 共有・URLコピーはブラウザーに応じて自動表示されます。
+externalActions:
+  - chatgpt
+  - raindrop
+  - hatena
+
 feeds:
   # id は生成するRSSの名前に使います。ローカルで省略するとURLから生成します。
   - id: zenn

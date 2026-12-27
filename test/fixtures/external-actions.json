@@ -1,0 +1,4 @@
+{
+  "defaultActions": ["chatgpt", "raindrop", "hatena"],
+  "configuredActions": ["raindrop", "chatgpt"]
+}

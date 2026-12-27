@@ -1,0 +1,10 @@
+export type ActionId = 'chatgpt' | 'raindrop' | 'hatena';
+type BrowserId = 'share' | 'copy';
+type Article = { link: string; title: string; description?: string };
+export type BrowserActionResult = 'shared' | 'cancelled' | 'copied' | 'manual';
+type Action = { id: ActionId; label: string; title: string; href: string };
+export const defaultExternalActions: readonly ActionId[];
+export function normalizeExternalActions(value?: unknown): ActionId[];
+export function articleAction(id: ActionId, article: Article): Action;
+export function browserActionId(article: Article, browser: Navigator): BrowserId;
+export function runBrowserAction(id: BrowserId, article: Article, browser: Navigator): Promise<BrowserActionResult>;
