@@ -6,6 +6,7 @@ locals {
     modelId = module.reader_config.recommendations.modelId
     region  = module.reader_config.recommendations.region
   }) : null
+  recommendations_mantle  = local.recommendations_enabled ? local.recommendations_model.modelId == "google.gemma-4-31b" : false
   recommendations_profile = local.recommendations_enabled ? startswith(local.recommendations_model.modelId, "us.") : false
   recommendations_name    = "${var.name_prefix}-daily"
 
@@ -21,10 +22,14 @@ data "aws_bedrock_inference_profile" "recommendations" {
   inference_profile_id = local.recommendations_model.modelId
 }
 
+data "aws_caller_identity" "recommendations" {
+  count = local.recommendations_mantle ? 1 : 0
+}
+
 data "archive_file" "recommendations" {
   count       = local.recommendations_enabled ? 1 : 0
   type        = "zip"
-  source_file = var.recommendations_directory == null ? null : "${var.recommendations_directory}/handler.mjs"
+  source_dir  = var.recommendations_directory
   output_path = "${var.archive_output_directory}/${local.recommendations_name}.zip"
 
   lifecycle {
@@ -78,9 +83,17 @@ locals {
         StringEquals = { "bedrock:InferenceProfileArn" = profile.inference_profile_arn }
       }
     }],
-    local.recommendations_enabled && !local.recommendations_profile ? [{
+    local.recommendations_enabled && !local.recommendations_profile && !local.recommendations_mantle ? [{
       Effect = "Allow", Action = "bedrock:InvokeModel", Resource = local.recommendations_source_arn
-    }] : []
+    }] : [],
+    [for identity in data.aws_caller_identity.recommendations : {
+      Effect   = "Allow"
+      Action   = "bedrock-mantle:CreateInference"
+      Resource = "arn:aws:bedrock-mantle:${local.recommendations_model.region}:${identity.account_id}:project/default"
+      Condition = {
+        StringEquals = { "bedrock-mantle:Model" = local.recommendations_model.modelId }
+      }
+    }]
   )
 }
 

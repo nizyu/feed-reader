@@ -37,6 +37,7 @@ recommendations:
   # us.openai.gpt-6-luna          GPT-6 Luna
   # openai.gpt-oss-20b-1:0        gpt-oss-20b
   # openai.gpt-oss-120b-1:0       gpt-oss-120b
+  # google.gemma-4-31b           Gemma 4 31B (Mantle / SigV4)
   # us.amazon.nova-2-lite-v1:0    Nova 2 Lite
   # us.amazon.ergo-1.0           Amazon Ergo 1.0
   # us.anthropic.claude-haiku-5-5 Claude Haiku 5.5

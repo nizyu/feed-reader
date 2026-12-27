@@ -58,6 +58,7 @@ EventBridge Schedulerは収集Lambdaを毎時起動し、取得したフィー�
 | [archive_file.feed_collector](https://registry.terraform.io/providers/hashicorp/archive/latest/docs/data-sources/file) | data source |
 | [archive_file.recommendations](https://registry.terraform.io/providers/hashicorp/archive/latest/docs/data-sources/file) | data source |
 | [aws_bedrock_inference_profile.recommendations](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/bedrock_inference_profile) | data source |
+| [aws_caller_identity.recommendations](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
 
 ## Inputs
 

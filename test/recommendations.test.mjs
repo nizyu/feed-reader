@@ -333,3 +333,13 @@ test('gpt-oss-120b uses the same validated selection fallback as 20b', async t =
   assert.equal(digest.diagnostics.selection.textFallbacks, 1);
   assert.ok(requests().every(request => request.modelId === 'openai.gpt-oss-120b-1:0' && !request.outputConfig));
 });
+
+test('Gemma selection validates JSON and retries with the ID list without requiring schema support', async t => {
+  const { infer, requests } = stubInference(t, response('not JSON'), response('1'), response('Gemma summary'));
+  const digest = await generateRecommendations({
+    articles, config: { ...config, modelId: 'google.gemma-4-31b' }, infer, now,
+  });
+  assert.equal(digest.count, 1);
+  assert.equal(digest.diagnostics.selection.textFallbacks, 1);
+  assert.ok(requests().every(request => request.modelId === 'google.gemma-4-31b' && !request.outputConfig));
+});

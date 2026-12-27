@@ -42,6 +42,7 @@ variable "recommendations" {
         "us.openai.gpt-6-luna",
         "openai.gpt-oss-20b-1:0",
         "openai.gpt-oss-120b-1:0",
+        "google.gemma-4-31b",
         "us.amazon.nova-2-lite-v1:0",
         "us.amazon.ergo-1.0",
         "us.anthropic.claude-haiku-5-5",
