@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import {DigestMarkdown} from './digest-markdown.mjs';
 import {articleAction, browserActionId, defaultExternalActions, normalizeExternalActions, runBrowserAction} from './external-actions.mjs';
 import type {ActionId, BrowserActionResult} from './external-actions.mjs';
 
@@ -101,12 +102,14 @@ function ArticleActions({ item, actions }: { item: Item, actions: ActionId[] }) 
   );
 }
 
-function ArticleCard({ item, dateLabel, actions }: { item: Item, dateLabel: string, actions: ActionId[] }) {
+function ArticleCard({ item, dateLabel, actions, digest = false }: { item: Item, dateLabel: string, actions: ActionId[], digest?: boolean }) {
+  const title = <a className="article-title" href={item.link} target="_blank" rel="noreferrer">{item.title}</a>;
   return (
     <article>
       <small>{item.source}{dateLabel && '　' + dateLabel}{item.evidence === 'body' && ' · 本文を参照'}{item.evidence === 'feed' && ' · RSS抜粋を参照'}</small>
-      <a className="article-title" href={item.link} target="_blank" rel="noreferrer">{item.title}</a>
-      {item.description && <p className="article-description">{item.description}</p>}
+      {digest ? <h4 className="digest-article-title">{title}</h4> : title}
+      {item.description && (digest ? <DigestMarkdown description={item.description} />
+        : <p className="article-description">{item.description}</p>)}
       <ArticleActions item={item} actions={actions} />
     </article>
   );
@@ -281,7 +284,7 @@ function App(){
             <section key={day} className="digest-day">
               <h3>{day}</h3>
               {entries.map((item, index) => (
-                <ArticleCard key={activeFeed!.url + ":" + item.link + ":" + index} item={item} actions={actions} dateLabel={item.date ? digestTime.format(item.date) : ''} />
+                <ArticleCard key={activeFeed!.url + ":" + item.link + ":" + index} item={item} actions={actions} digest dateLabel={item.date ? digestTime.format(item.date) : ''} />
               ))}
             </section>
           )) : items.map((item, index) => (
