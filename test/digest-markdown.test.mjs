@@ -44,3 +44,26 @@ test('untrusted HTML, URLs and remote images cannot produce active markup', () =
   assert.match(root.textContent, /外部リンク/);
   assert.match(root.textContent, /危険/);
 });
+
+test('Japanese closing punctuation in generated strong spans is rendered without literal markers', () => {
+  const root = render('作業記録は**「まだのこと」**という欄に残します。\n\n- **SQLite FTS5（全文検索） と MiniLM（ベクトル検索）**を利用。');
+  assert.deepEqual([...root.querySelectorAll('strong')].map(node => node.textContent),
+    ['「まだのこと」', 'SQLite FTS5（全文検索） と MiniLM（ベクトル検索）']);
+  assert.doesNotMatch(root.textContent, /\*\*/);
+});
+
+test('literal escaped markers, unmatched markers and code are preserved', () => {
+  const root = render('\\*\\*「例」\\*\\*です。\n\n**「未完」\n\n`**「コード」**です`\n\n```text\n**「コード」**です\n```');
+  assert.equal(root.querySelectorAll('strong').length, 0);
+  assert.match(root.textContent, /\*\*「例」\*\*です/);
+  assert.match(root.textContent, /\*\*「未完」/);
+  assert.equal(root.querySelector('code').textContent, '**「コード」**です');
+});
+
+test('nested lists and loose list paragraphs keep their structure', () => {
+  const root = render('### 解決方法\n\n- 親項目\n  続く説明\n\n  補足段落\n\n  - 子項目\n  - 別の子項目\n\n次の段落。');
+  assert.equal(root.querySelectorAll('ul > li > ul > li').length, 2);
+  assert.equal(root.querySelectorAll('ul > li > p').length, 2);
+  assert.match(root.querySelector('li > p').textContent, /親項目\n続く説明/);
+  assert.equal(root.lastElementChild.textContent, '次の段落。');
+});

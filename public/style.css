@@ -78,7 +78,9 @@ article .article-title { display: block; font-size: 1.13rem; font-weight: 650; t
 .digest-description { margin: 14px 0; overflow-wrap: anywhere; }
 .digest-description > :first-child { margin-top: 0; }
 .digest-description > :last-child { margin-bottom: 0; }
-.digest-description p { margin: 0 0 10px; white-space: pre-wrap; }
+.digest-description p { margin: 0 0 10px; white-space: normal; }
+/* Unstructured history has no block Markdown; retain its intentional line breaks. */
+.digest-description:not(:has(> h5, > ul, > ol, > pre)) > p { white-space: pre-line; }
 .digest-description h5 {
   margin: 16px 0 4px;
   font-size: 1rem;
@@ -86,8 +88,11 @@ article .article-title { display: block; font-size: 1.13rem; font-weight: 650; t
   font-weight: 700;
 }
 .digest-description ul, .digest-description ol { margin: 4px 0 12px; padding-inline-start: 1.5em; }
-.digest-description li { margin: 2px 0; white-space: pre-wrap; }
+.digest-description li { margin: 2px 0; white-space: normal; }
 .digest-description li > p { margin: 0; }
+.digest-description li > p + p { margin-top: 6px; }
+.digest-description li > ul, .digest-description li > ol { margin: 2px 0; }
+.digest-description h5 + :is(p, ul, ol) { margin-top: 4px; }
 .digest-description strong { font-weight: 700; }
 .digest-description code {
   background: #e8ede2;
@@ -97,8 +102,8 @@ article .article-title { display: block; font-size: 1.13rem; font-weight: 650; t
   font-size: .9em;
   overflow-wrap: anywhere;
 }
-.digest-description pre { margin: 8px 0 12px; padding: 10px; background: #e8ede2; overflow-x: auto; border-radius: 4px; }
-.digest-description pre code { padding: 0; background: none; overflow-wrap: normal; }
+.digest-description pre { margin: 8px 0 12px; padding: 10px; background: #e8ede2; overflow-x: auto; border-radius: 4px; white-space: pre; }
+.digest-description pre code { padding: 0; background: none; overflow-wrap: normal; white-space: inherit; }
 article a:hover { text-decoration: underline; }
 .article-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .article-action {
